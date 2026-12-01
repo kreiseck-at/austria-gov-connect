@@ -910,10 +910,47 @@ Damit geklärt (Punkt 2 aus 8.2, soweit möglich):
 - `DRUCKBETRAG` = von der Bibliothek berechnete Zahllast (2.185,34). Halbe
   Cent kamen in diesem Fall nicht vor (20 % von 14.890,92 = 2.978,184) — die
   Rundung bei genau halbem Cent bleibt offen.
-- Steuerkonto: UVAs erscheinen dort erst mit einigen Tagen Verzug (bei den
-  früheren Quartalen 2–6 Tage); im Steuerakt stehen UVAs nicht. Der schnelle
-  Beleg ist das DataBox-Protokoll.
+- Steuerkonto: UVAs erscheinen dort erst mit Verzug (Q1 und Q2: 2–6 Tage,
+  diese Q3-UVA: 23 Tage, siehe 8.4); im Steuerakt stehen UVAs nicht. Der
+  schnelle Beleg ist das DataBox-Protokoll.
 
-Weiter offen: Punkte 1 und 3 aus 8.2 (Berichtigung, Prüfung des
-Voranmeldungszeitraums).
+Weiter offen: Punkt 3 aus 8.2 (Prüfung des Voranmeldungszeitraums). Punkt 1
+(Berichtigung) ist seit 8.4 zur Hälfte geklärt.
 
+### 8.4 Berichtigung Q1/Q2 und Steuerkonto, Stand 01.12.2026
+
+Am selben Abend gingen die Berichtigungen von Q1 und Q2/2026 über
+`@kreiseck/finanzonline` als **zweite U30 desselben Zeitraums** (die
+ursprünglichen UVAs vom April und Juli kamen nicht über die Bibliothek).
+Vorher lief jeweils derselbe Inhalt als T.
+
+| Zeitraum | Protokoll (P) | DRUCKTEXT / DRUCKBETRAG |
+|---|---|---|
+| Q1/2026 | „zur Gänze eingebracht" | `Gutschrift:` `999.14` |
+| Q2/2026 | „zur Gänze eingebracht" | `Zahllast:` `8.46` |
+
+Damit belegt:
+
+- Eine **zweite U30 für einen Zeitraum mit bestehender UVA** wird über den
+  Datenstrom angenommen – mit den vollen Werten, ohne Berichtigungsfeld
+  (passt zu 3.8 [Q37, H1, H2]). Ob eine **dritte** abgewiesen wird, bleibt
+  ungetestet.
+- Nach dem Fälligkeitstag führt sie zur **Festsetzung**: Das Finanzamt buchte
+  die Differenz schon am nächsten Tag als `Festsetzung` mit eigener
+  Zahlungsfrist, der Bescheid lag einen Tag später in der DataBox.
+
+Aus dem Steuerkonto für den Abgleich:
+
+- **Zahlung mit Verrechnungsweisung vor der Buchung der UVA:** Die Zahlung
+  wird sofort als Lastschrift des Zeitraums gebucht (wie bei L/DB/DZ). Die
+  spätere Zeile `Voranmeldung` zeigt dann **nur den Rest**, nicht die
+  Zahllast. Ein Abgleich UVA ↔ Steuerkonto summiert daher je Zeitraum alle
+  U-Lastschriften, statt die Zeile `Voranmeldung` zu lesen.
+- **Verzug:** Die rechtzeitig übermittelte Q3-UVA stand erst 23 Tage nach der
+  Übermittlung im Konto, die verspäteten Berichtigungen dagegen nach einem
+  Tag. „Noch nicht im Steuerkonto" ist kein Fehlersignal, solange das
+  DataBox-Protokoll „eingebracht" sagt.
+- **Säumniszuschlag:** Bei den Nachforderungen aus der Berichtigung wurde
+  keiner festgesetzt. Säumniszuschläge unter 50 € werden nicht festgesetzt
+  (§ 217 Abs 10 BAO); der erste beträgt 2 % (§ 217 Abs 2 BAO), greift also
+  erst ab 2.500 € Nachforderung.
