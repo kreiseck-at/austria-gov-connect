@@ -127,3 +127,31 @@ test('Testdaten: KZ 260 trifft die Jahressteuer nach Tarif genau', () => {
   });
   assert.ok(summeI !== undefined && Math.abs(summeI - 3562.2) < 0.005, String(summeI));
 });
+
+test('Rechenblätter 2024 bis 2026: jedes Jahr mit seinen Zahlen (von Hand nachgerechnet)', () => {
+  const nah = (ist: number | undefined, soll: number) =>
+    assert.ok(ist !== undefined && Math.abs(ist - soll) < 1e-6, `${ist} statt ${soll}`);
+  // Pensionist (soziale Stellung 6), ganzes Jahr, KZ 245 50.000 € in der Stufe zu 40 %;
+  // Pensionistenabsetzbetrag 0 (über der Einschleifgrenze).
+  const pension = {
+    ...BLATT,
+    kz220: 0,
+    kz225: 0,
+    kz245: 50000,
+    sozialeStellung: 6,
+    tage: 365,
+    avabOderAeab: false,
+  };
+  nah(jahressteuerNachRechenblatt(2024, pension), (50000 - 34513) * 0.4 + 5708.9); // 11.903,70
+  nah(jahressteuerNachRechenblatt(2025, pension), (50000 - 35836) * 0.4 + 5927.5); // 11.593,10
+  nah(jahressteuerNachRechenblatt(2026, pension), (50000 - 36458) * 0.4 + 6030.4); // 11.447,20
+  // Nur sonstige Bezüge: 2.500 € liegen 2024 über der Freigrenze 2.447 €, 2025 und 2026 darunter;
+  // 2.600 € liegen 2024 und 2025 darüber (Einschleifen mit 2.330 € bzw. 2.447 €), 2026 darunter.
+  const sonstige = (kz220: number) => ({ ...pension, kz245: 0, kz220 });
+  nah(jahressteuerNachRechenblatt(2024, sonstige(2500)), (2500 - 2330) * 0.3); // 51
+  nah(jahressteuerNachRechenblatt(2025, sonstige(2500)), 0);
+  nah(jahressteuerNachRechenblatt(2026, sonstige(2500)), 0);
+  nah(jahressteuerNachRechenblatt(2024, sonstige(2600)), (2600 - 2330) * 0.3); // 81
+  nah(jahressteuerNachRechenblatt(2025, sonstige(2600)), (2600 - 2447) * 0.3); // 45,90
+  nah(jahressteuerNachRechenblatt(2026, sonstige(2600)), 0);
+});
