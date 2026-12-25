@@ -38,13 +38,25 @@ import { PFLICHT_I1, PFLICHT_L1 } from './pflicht-e14';
  * - **29** (43. Ergänzung): gültig ab 01.01.2027, zwingend ab 01.03.2027,
  *   „fachliche Gültigkeit für Zeiträume ab 01.01.2027".
  *
- * Ein Lohnzettel für 2026 ist damit ein Lohnzettel der Version 28 — Version 29
- * ist fachlich erst für Zeiträume ab 2027 gültig. Was gilt, wenn ein
- * Lohnzettel 2026 nach dem 01.03.2027 berichtigt wird (Version 29 dann
- * zwingend, fachlich aber nicht für 2026), sagt keine der beiden Ergänzungen;
- * das Paket lässt Version 28 dafür zu und weist Version 29 für Jahre vor 2027
- * zurück.
+ * Welche Version gilt, richtet sich nach dem Tag der Übermittlung: Es gelten
+ * „jeweils die aktuellen Datensatzformate", die alten nur während einer
+ * Übergangsfrist (B.3). Ein Lohnzettel 2026, der ab dem 01.03.2027 übermittelt,
+ * berichtigt oder storniert wird, geht deshalb in Version 29. Das Paket lässt
+ * Version 29 darum für jedes Jahr ab 2024 zu; für Jahre vor 2027 bleiben dann
+ * die Felder leer, die es erst ab 2027 gibt ({@link NUR_AB_2027}: `SBK37`,
+ * `TALV`, `AKFB`, `AKFH`, `AKFK` und im Kinderblock der Familienbonus Plus zu
+ * 25 %, 75 % und mit variablem Satz). Version 28 bleibt für Jahre ab 2024
+ * zulässig.
  */
+
+/**
+ * Felder der Version 29, die es erst für Zeiträume ab 2027 gibt: im
+ * Lohnzettel und im Kinderblock. Für frühere Jahre bleiben sie leer.
+ */
+export const NUR_AB_2027: Readonly<{ lohnzettel: readonly string[]; kind: readonly string[] }> = {
+  lohnzettel: ['SBK37', 'TALV', 'AKFB', 'AKFH', 'AKFK'],
+  kind: ['KBVFP', 'KEVFP', 'KBDFP', 'KEDFP', 'KVRFP', 'KBRFP', 'KERFP'],
+};
 
 /**
  * Zuständiger Versicherungsträger im Identifikationsteil: `94`,
@@ -122,7 +134,7 @@ export interface Lohnzettel {
 
 /** Eine Übermittlung: ein Arbeitgeber, ein Jahr, eine Version, beliebig viele Lohnzettel. */
 export interface LohnzettelUebermittlung {
-  /** Einheitliche Lohnzettelversion — für Lohnzettel 2026 `'28'`. */
+  /** Einheitliche Lohnzettelversion nach dem Tag der Übermittlung: `'28'`, ab 01.03.2027 `'29'`. */
   version: Lohnzettelversion;
   /** Jahr des Lohnzahlungszeitraums: Feld JAHR im Informationssatz und JALZ in jedem Lohnzettel. */
   jahr: number;
@@ -375,12 +387,18 @@ export function lohnzettelSaetze(
   if (info === undefined) {
     throw new EldaError(`Lohnzettelversion '${String(u.version)}' ist nicht belegt; bekannt sind 28 und 29.`);
   }
-  if (!Number.isSafeInteger(u.jahr) || u.jahr < info.fachlichAbJahr) {
+  // Version 29 auch für frühere Jahre, soweit Version 28 sie abdeckt (siehe Modulkopf).
+  const abJahr = u.version === '29' ? LOHNZETTELVERSION['28'].fachlichAbJahr : info.fachlichAbJahr;
+  if (!Number.isSafeInteger(u.jahr) || u.jahr < abJahr) {
     throw new EldaError(
-      `Version ${u.version} gilt laut Kapitel E.14 fachlich für Zeiträume ab 01.01.${info.fachlichAbJahr}; ` +
-        `das Jahr ${u.jahr} liegt davor.`,
+      u.version === '29'
+        ? `Version 29 gilt laut Kapitel E.14 fachlich für Zeiträume ab 01.01.${info.fachlichAbJahr}; ` +
+            `für frühere Jahre baut das Paket sie wie Version 28 ab 01.01.${abJahr}. Das Jahr ${u.jahr} liegt davor.`
+        : `Version ${u.version} gilt laut Kapitel E.14 fachlich für Zeiträume ab 01.01.${abJahr}; ` +
+            `das Jahr ${u.jahr} liegt davor.`,
     );
   }
+  if (u.version === '29' && u.jahr < info.fachlichAbJahr) ohneFelderAb2027(u, info.fachlichAbJahr);
   if (u.lohnzettel.length === 0) {
     throw new EldaError('Eine Übermittlung ohne Lohnzettel wird nicht erzeugt.');
   }
@@ -391,6 +409,41 @@ export function lohnzettelSaetze(
   const dtue = `${t.jahr}${t.monat}${t.tag}`;
   const ztue = `${t.stunde}${t.minute}${t.sekunde}`;
   return [baueI1(u, dtue, ztue), ...u.lohnzettel.map((lz, i) => baueL1(lz, i, u, dtue, ztue))];
+}
+
+/**
+ * Version 29 für ein Jahr vor 2027: Was es erst ab 2027 gibt, bleibt leer.
+ * Als leer gilt auch, was nichts aussagt: Leerzeichen, 0 und „N" (`F9786` lässt
+ * „N" beim Sachbezug 0,375 % in jedem Jahr zu).
+ */
+function ohneFelderAb2027(u: LohnzettelUebermittlung, abJahr: number): void {
+  const belegt = (wert: unknown): boolean => {
+    if (wert === undefined || wert === null || wert === 0) return false;
+    const text = String(wert).trim();
+    return text !== '' && text !== 'N' && !/^0+$/.test(text);
+  };
+  u.lohnzettel.forEach((lz, i) => {
+    const satz = `Lohnzettel ${i + 1}`;
+    for (const name of NUR_AB_2027.lohnzettel) {
+      const felder: Readonly<Record<string, unknown>> = lz.felder;
+      const betraege: Readonly<Record<string, unknown>> = lz.betraege ?? {};
+      if (belegt(felder[name]) || belegt(betraege[name])) {
+        throw new EldaError(
+          `${satz}: '${name}' gibt es erst für Zeiträume ab ${abJahr}; für ${u.jahr} bleibt es leer.`,
+        );
+      }
+    }
+    (lz.kinder ?? []).forEach((kind, j) => {
+      const werte: Readonly<Record<string, unknown>> = kind;
+      for (const name of NUR_AB_2027.kind) {
+        if (belegt(werte[name])) {
+          throw new EldaError(
+            `${satz}, Kind ${j + 1}: '${name}' gibt es erst für Zeiträume ab ${abJahr}; für ${u.jahr} bleibt es leer.`,
+          );
+        }
+      }
+    });
+  });
 }
 
 /**

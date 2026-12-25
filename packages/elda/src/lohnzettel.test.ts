@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import {
   erstelleLohnzettelBestand,
   lohnzettelSaetze,
+  NUR_AB_2027,
   VSTR_LOHNZETTEL,
+  type Lohnzettel,
   type LohnzettelUebermittlung,
 } from './lohnzettel';
 import { FELDER_L1 } from './felder-e14';
@@ -95,10 +97,12 @@ test('Beträge nur ganzzahlig in Cent', () => {
   assert.throws(() => lohnzettelSaetze(u, BESTAND_OPT.erstellt), fehler('ganzzahlig'));
 });
 
-test('Version und Jahr: Version 29 gilt fachlich erst ab 2027, Version 28 ab 2024', () => {
+test('Version und Jahr: Version 28 ab 2024, Version 29 auch für 2024 bis 2026 (nach dem Tag der Übermittlung)', () => {
+  const v29 = lohnzettelSaetze({ ...UEBERMITTLUNG_2026, version: '29' }, BESTAND_OPT.erstellt);
+  assert.equal(v29[1]!.werte.JALZ, '2026');
   assert.throws(
-    () => lohnzettelSaetze({ ...UEBERMITTLUNG_2026, version: '29' }, BESTAND_OPT.erstellt),
-    fehler('ab 01.01.2027'),
+    () => lohnzettelSaetze({ ...UEBERMITTLUNG_2026, version: '29', jahr: 2023 }, BESTAND_OPT.erstellt),
+    fehler('ab 01.01.2024'),
   );
   assert.throws(
     () => lohnzettelSaetze({ ...UEBERMITTLUNG_2026, jahr: 2023 }, BESTAND_OPT.erstellt),
@@ -108,6 +112,42 @@ test('Version und Jahr: Version 29 gilt fachlich erst ab 2027, Version 28 ab 202
     erstelleLohnzettelBestand({ ...UEBERMITTLUNG_2026, version: '29', jahr: 2027 }, BESTAND_OPT),
   );
   assert.equal(z[0]!.slice(149, 151), '29');
+});
+
+test('Version 29 für 2026: die Felder, die es erst ab 2027 gibt, bleiben leer', () => {
+  const v29 = (lz: Lohnzettel) =>
+    lohnzettelSaetze({ ...UEBERMITTLUNG_2026, version: '29', lohnzettel: [lz] }, BESTAND_OPT.erstellt);
+  const l1 = v29(LOHNZETTEL_2026)[1]!;
+  for (const name of NUR_AB_2027.lohnzettel) assert.equal((l1.werte[name] ?? '').trim(), '', name);
+  assert.throws(
+    () => v29({ ...LOHNZETTEL_2026, felder: { ...LOHNZETTEL_2026.felder, TALV: 'J' } }),
+    fehler("Lohnzettel 1: 'TALV' gibt es erst für Zeiträume ab 2027"),
+  );
+  assert.throws(
+    () => v29({ ...LOHNZETTEL_2026, betraege: { ...LOHNZETTEL_2026.betraege, AKFB: 10_000 } }),
+    fehler("'AKFB' gibt es erst"),
+  );
+  assert.throws(
+    () => v29({ ...LOHNZETTEL_2026, kinder: [{ KFAM: 'Weinzierl', KBVFP: '0101' }] }),
+    fehler("Kind 1: 'KBVFP' gibt es erst"),
+  );
+  // Leerzeichen, 0 und „N" sagen nichts aus und gelten als leer.
+  assert.doesNotThrow(() =>
+    v29({
+      ...LOHNZETTEL_2026,
+      felder: { ...LOHNZETTEL_2026.felder, SBK37: 'N', TALV: ' ', AKFK: '00' },
+      betraege: { ...LOHNZETTEL_2026.betraege, AKFB: 0 },
+    }),
+  );
+  // 2027 dürfen sie belegt sein.
+  const lz2027 = { ...LOHNZETTEL_2026, felder: { ...LOHNZETTEL_2026.felder, TALV: 'J' } };
+  assert.equal(
+    lohnzettelSaetze(
+      { ...UEBERMITTLUNG_2026, version: '29', jahr: 2027, lohnzettel: [lz2027] },
+      BESTAND_OPT.erstellt,
+    )[1]!.werte.TALV,
+    'J',
+  );
 });
 
 test('GESA darf nicht kleiner als die Anzahl der Lohnzettel sein (E.13 Feld 23)', () => {

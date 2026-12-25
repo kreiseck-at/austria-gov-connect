@@ -208,4 +208,9 @@ test('index exportiert l16Regel: Mitteilungscodes ohne „F" finden die Katalogz
   assert.equal(elda.l16Regel('F9991')?.code, 'F9991');
   assert.equal(elda.l16Regel('KA20')?.code, 'KA20');
   assert.equal(elda.l16Regel('0000'), undefined);
+  // In der Mitteilung führt ELDA F6201 mit dem Erklärungsjahr (SIT KW51: `6201_2026`).
+  assert.equal(elda.l16Regel('6201_2026')?.code, 'F6201');
+  assert.equal(elda.l16Regel('6201_2026')?.jahrVon, 2026);
+  assert.equal(elda.L16_STATUS.N, 'Nichtübernahme (Übermittlung ist nicht möglich)');
+  assert.deepEqual(elda.NUR_AB_2027.lohnzettel, ['SBK37', 'TALV', 'AKFB', 'AKFH', 'AKFK']);
 });
