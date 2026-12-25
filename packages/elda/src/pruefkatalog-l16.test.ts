@@ -12,10 +12,10 @@ import {
   l16Zeilen,
 } from './pruefkatalog-l16';
 
-test('Stand 12/2026: 532 Zeilen zu 376 Codes', () => {
+test('Stand 12/2026: 532 Zeilen zu 377 Codes (eine Zeile als F6900 berichtigt)', () => {
   assert.match(L16_PRUEFKATALOG_QUELLE, /Version 004 vom 01\.12\.2026/);
   assert.equal(L16_PRUEFKATALOG_ZEILEN.length, 532);
-  assert.equal(L16_PRUEFKATALOG.size, 376);
+  assert.equal(L16_PRUEFKATALOG.size, 377);
   assert.equal([...L16_PRUEFKATALOG.values()].flat().length, 532);
 });
 
@@ -103,15 +103,30 @@ test('Mitteilungscodes: ohne „F", mit Erklärungsjahr, Kinderblock', () => {
     2025,
     'ein angegebenes Jahr gilt vor dem Zusatz',
   );
+  assert.equal(l16Regel('6201_2026', { jahr: undefined, tag: '2027-01-15' })?.jahrBis, 2026);
 });
 
-test('F6700 an zwei Elementen; F6900 und F1603 führt der Katalog nicht mehr', () => {
+test('F6700 am Vorzeichen zu „Lohnsteuer m. festen Sätzen", F6900 an KZ 260; F1603 gibt es nicht mehr', () => {
   assert.deepEqual(
     l16Zeilen('F6700', { jahr: 2026, tag: '2027-02-15' }).map((r) => r.element),
-    ['VABL', 'V260'],
+    ['VABL'],
   );
-  assert.equal(L16_PRUEFKATALOG.has('F6900'), false);
+  const f6900 = l16Regel('6900', { jahr: 2026, tag: '2027-02-15' });
+  assert.deepEqual(
+    [f6900?.element, f6900?.feld, f6900?.text],
+    ['V260', '69', 'Unzulässiges Vorzeichen zu KZ 260'],
+  );
   assert.equal(L16_PRUEFKATALOG.has('F1603'), false);
+});
+
+test('Ohne Tag nur Zeilen ohne „Inaktiv": KA11 (seit 2022) und F9411 2026 (nie) gelten nicht', () => {
+  assert.deepEqual(l16Zeilen('KA11', { jahr: 2026 }), []);
+  assert.deepEqual(l16Zeilen('F9411', { jahr: 2026 }), []);
+  assert.deepEqual(l16Zeilen('F0200', { jahr: 2026 }), []);
+  // Zum Nachschlagen einer Mitteilung findet l16Regel die Zeile trotzdem.
+  assert.equal(l16Regel('0200')?.code, 'F0200');
+  assert.equal(l16Regel('KA11')?.code, 'KA11');
+  assert.equal(l16Regel('9411', { jahr: 2026 }), undefined);
 });
 
 test('Status laut Blatt „Erläuterungen"', () => {

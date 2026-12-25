@@ -391,8 +391,11 @@ export function lohnzettelSaetze(
   const abJahr = u.version === '29' ? LOHNZETTELVERSION['28'].fachlichAbJahr : info.fachlichAbJahr;
   if (!Number.isSafeInteger(u.jahr) || u.jahr < abJahr) {
     throw new EldaError(
-      `Version ${u.version} gilt laut Kapitel E.14 fachlich für Zeiträume ab 01.01.${abJahr}; ` +
-        `das Jahr ${u.jahr} liegt davor.`,
+      u.version === '29'
+        ? `Version 29 gilt laut Kapitel E.14 fachlich für Zeiträume ab 01.01.${info.fachlichAbJahr}; ` +
+            `für frühere Jahre baut das Paket sie wie Version 28 ab 01.01.${abJahr}. Das Jahr ${u.jahr} liegt davor.`
+        : `Version ${u.version} gilt laut Kapitel E.14 fachlich für Zeiträume ab 01.01.${abJahr}; ` +
+            `das Jahr ${u.jahr} liegt davor.`,
     );
   }
   if (u.version === '29' && u.jahr < info.fachlichAbJahr) ohneFelderAb2027(u, info.fachlichAbJahr);
@@ -408,9 +411,17 @@ export function lohnzettelSaetze(
   return [baueI1(u, dtue, ztue), ...u.lohnzettel.map((lz, i) => baueL1(lz, i, u, dtue, ztue))];
 }
 
-/** Version 29 für ein Jahr vor 2027: Was es erst ab 2027 gibt, bleibt leer. */
+/**
+ * Version 29 für ein Jahr vor 2027: Was es erst ab 2027 gibt, bleibt leer.
+ * Als leer gilt auch, was nichts aussagt: Leerzeichen, 0 und „N" (`F9786` lässt
+ * „N" beim Sachbezug 0,375 % in jedem Jahr zu).
+ */
 function ohneFelderAb2027(u: LohnzettelUebermittlung, abJahr: number): void {
-  const belegt = (wert: unknown): boolean => wert !== undefined && wert !== '';
+  const belegt = (wert: unknown): boolean => {
+    if (wert === undefined || wert === null || wert === 0) return false;
+    const text = String(wert).trim();
+    return text !== '' && text !== 'N' && !/^0+$/.test(text);
+  };
   u.lohnzettel.forEach((lz, i) => {
     const satz = `Lohnzettel ${i + 1}`;
     for (const name of NUR_AB_2027.lohnzettel) {

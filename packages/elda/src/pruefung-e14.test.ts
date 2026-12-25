@@ -174,7 +174,7 @@ function roh(
 test('Offene Codes: jeder mit Begründung, keiner doppelt', () => {
   assert.deepEqual(Object.keys(L16_OFFEN).sort(), [...L16_NICHT_GEPRUEFT].sort());
   assert.deepEqual(Object.keys(L16_OFFEN).sort(), ['F0200', 'F9160']);
-  assert.equal(L16_GEPRUEFT.length, 351);
+  assert.equal(L16_GEPRUEFT.length, 352);
 });
 
 /** Hat der Code eine Zeile für 2026 am Tag der Testdaten (15.01.2027)? */
@@ -312,33 +312,46 @@ test('Aushilfskräfte und Sterbedatum (Reservefelder der Version 28)', () => {
   assert.ok(!roh({ RESE_99: '20260620' }, LOHNZETTEL_2026, nachher).some((c) => c.startsWith('F98')));
 });
 
-test('Aliquotierte Obergrenzen: gemeldet nur, was unter jeder Lesart darüber liegt', () => {
-  // Ganzes Jahr: der großzügigste Anteil ist 365/360.
-  assert.ok(codes(mit({ ARTL: '16' }, { BAUS: 8_500_000 })).includes('F5205'));
-  assert.ok(
-    !codes(mit({ ARTL: '16' }, { BAUS: 8_400_000 })).includes('F5205'),
-    'über 83.160 €, aber im Spielraum',
-  );
-  assert.ok(codes(mit({}, { BPEN: 380_000, BPEND: 1_000 })).includes('F5402'));
-  assert.ok(!codes(mit({}, { BPEN: 372_000, BPEND: 1_000 })).includes('F5402'));
-  assert.ok(codes(mit({}, { BFB1: 82_000 })).includes('F7402'));
-  assert.ok(!codes(mit({}, { BFB1: 81_000 })).includes('F7402'));
+test('Aliquotierte Obergrenzen: Jahresbetrag / 12 × Kalendermonate (Stand 12/2026)', () => {
+  // Ganzes Jahr: 12/12 der Grenze.
+  assert.ok(codes(mit({ ARTL: '16' }, { BAUS: 8_316_001 })).includes('F5205'));
+  assert.ok(!codes(mit({ ARTL: '16' }, { BAUS: 8_316_000 })).includes('F5205'));
+  // Pendlerpauschale 3.672 € + 5,00 € Toleranz, Freibetrag § 105 801 € + 6,00 €.
+  assert.ok(codes(mit({}, { BPEN: 367_701, BPEND: 1_000 })).includes('F5402'));
+  assert.ok(!codes(mit({}, { BPEN: 367_700, BPEND: 1_000 })).includes('F5402'));
+  assert.ok(codes(mit({}, { BFB1: 80_701 })).includes('F7402'));
+  assert.ok(!codes(mit({}, { BFB1: 80_700 })).includes('F7402'));
   assert.ok(codes(mit({}, { BFB3: 10_000 })).includes('F8202'), 'soziale Stellung unter 6');
   assert.ok(codes(mit({ SOZS: '6' }, { BFB3: 400_000 })).includes('F8202'));
-  assert.ok(!codes(mit({ SOZS: '6' }, { BFB3: 390_000 })).includes('F8202'));
+  assert.ok(!codes(mit({ SOZS: '6' }, { BFB3: 386_800 })).includes('F8202'));
   assert.ok(codes(mit({}, { BPEND: 310_000 })).includes('F9121'));
   assert.ok(!codes(mit({}, { BPEND: 300_000 })).includes('F9121'));
-  // Halbes Jahr: 3.000 € × 6/12 = 1.500 € (bzw. 181/360 × 3.000 €)
+  // Halbes Jahr: 3.000 € × 6/12 = 1.500 €
   const halb = { BELZ: '0101', ENLZ: '3006' };
-  assert.ok(codes(mit(halb, { BPEND: 160_000 })).includes('F9121'));
-  assert.ok(!codes(mit(halb, { BPEND: 150_500 })).includes('F9121'));
+  assert.ok(codes(mit(halb, { BPEND: 150_001 })).includes('F9121'));
+  assert.ok(!codes(mit(halb, { BPEND: 150_000 })).includes('F9121'));
+  // Angebrochene Monate zählen voll: 15.01. bis 10.03. sind drei Monate, 3.000 € × 3/12 = 750 €.
+  const angebrochen = { BELZ: '1501', ENLZ: '1003' };
+  assert.ok(!codes(mit(angebrochen, { BPEND: 75_000 })).includes('F9121'));
+  assert.ok(codes(mit(angebrochen, { BPEND: 75_001 })).includes('F9121'));
 });
 
-test('Aliquotierte Untergrenze F4802: nur unter dem kleinsten Anteil', () => {
-  // Soziale Stellung 6, KZ 230 unter 4.500 € aliquotiert und über 9,5 % von (KZ 210 − KZ 220) = 3.420 €.
+test('F8202: 3.868 € gelten ohne Aliquotierung, 5.434 € mit Alleinverdiener aliquotiert', () => {
+  const halb = { BELZ: '0101', ENLZ: '3006', SOZS: '6' };
+  // Version 09 aliquotierte beide Grenzen: 2.500 € im halben Jahr lagen über 1.934 €.
+  assert.ok(!codes(mit(halb, { BFB3: 250_000 })).includes('F8202'));
+  assert.ok(codes(mit(halb, { BFB3: 386_801 })).includes('F8202'));
+  // Mit AVAB: 5.434 € × 6/12 = 2.717 €.
+  const avab = { ...halb, AVAB: 'J', PVLN: '1237', PGBD: '010180' };
+  assert.ok(codes(mit(avab, { BFB3: 271_701 })).includes('F8202'));
+  assert.ok(!codes(mit(avab, { BFB3: 271_700 })).includes('F8202'));
+});
+
+test('Aliquotierte Untergrenze F4802: unter 4.500 € / 12 × Kalendermonate', () => {
+  // Soziale Stellung 6, KZ 230 unter 4.500 € und über 9,5 % von (KZ 210 − KZ 220) = 3.420 €.
   assert.ok(codes(mit({ SOZS: '6' }, { B230: 400_000 })).includes('F4802'));
-  // 4.480 € liegt unter 4.500 €, aber über 4.500 € × 364/366 — nicht unter jeder Lesart.
-  assert.ok(!codes(mit({ SOZS: '6' }, { B230: 448_000 })).includes('F4802'));
+  assert.ok(codes(mit({ SOZS: '6' }, { B230: 449_999 })).includes('F4802'));
+  assert.ok(!codes(mit({ SOZS: '6' }, { B230: 450_000 })).includes('F4802'));
   assert.ok(!codes(mit({ SOZS: '3' }, { B230: 400_000 })).includes('F4802'));
 });
 
@@ -397,7 +410,16 @@ test('Kinderblock: Namen, Versicherungsnummer und Geburtsdatum je Kind', () => {
 
 /** Wie `roh`, liefert aber die ganzen Befunde. */
 function befundeRoh(aenderung: Record<string, string>, optionen: LohnzettelPruefOptionen = {}) {
-  const [info, l1] = lohnzettelSaetze(UEBERMITTLUNG_2026, BESTAND_OPT.erstellt);
+  return befundeJahr(2026, aenderung, optionen);
+}
+
+/** Wie `befundeRoh`, aber für ein anderes Erklärungsjahr (Informationssatz und JALZ). */
+function befundeJahr(
+  jahr: number,
+  aenderung: Record<string, string>,
+  optionen: LohnzettelPruefOptionen = {},
+) {
+  const [info, l1] = lohnzettelSaetze({ ...UEBERMITTLUNG_2026, jahr }, BESTAND_OPT.erstellt);
   return pruefeLohnzettel([info!, { ...l1!, werte: { ...l1!.werte, ...aenderung } }], '28', optionen);
 }
 
@@ -448,17 +470,19 @@ test('Fassungen: F5804 ab 01.01.2027 auch, wenn nur die Mitarbeiterprämie beleg
 });
 
 test('Mitarbeiterprämie: 2026 über 500 € ist F9576 (ab 01.01.2027), F9575 gilt nur 2025', () => {
-  const mapr = (euro: number, optionen: LohnzettelPruefOptionen, jahr = '2026') =>
-    befundeRoh({ MAPR: String(euro * 100).padStart(10, '0'), JALZ: jahr }, optionen).map((b) => b.code);
+  const mapr = (euro: number, optionen: LohnzettelPruefOptionen, jahr = 2026) =>
+    befundeJahr(jahr, { MAPR: String(euro * 100).padStart(10, '0') }, optionen).map((b) => b.code);
   assert.ok(mapr(501, FEBRUAR).includes('F9576'));
   assert.ok(!mapr(500, FEBRUAR).includes('F9576'));
   assert.ok(!mapr(501, DEZEMBER).includes('F9576'));
   assert.ok(!mapr(1001, FEBRUAR).includes('F9575'));
-  assert.ok(mapr(1001, FEBRUAR, '2025').includes('F9575'));
-  // F9573: für 2026 nie, für 2023 in beiden Fassungen.
+  assert.ok(mapr(1001, FEBRUAR, 2025).includes('F9575'));
+  // F9573: für 2026 nie; ein JALZ 2023 unter einem Informationssatz 2026 in beiden Fassungen.
   assert.ok(!mapr(100, FEBRUAR).includes('F9573'));
-  assert.ok(mapr(100, DEZEMBER, '2023').includes('F9573'));
-  assert.ok(mapr(100, FEBRUAR, '2023').includes('F9573'));
+  const jalz2023 = (optionen: LohnzettelPruefOptionen) =>
+    befundeRoh({ MAPR: '0000010000', JALZ: '2023' }, optionen).map((b) => b.code);
+  assert.ok(jalz2023(DEZEMBER).includes('F9573'));
+  assert.ok(jalz2023(FEBRUAR).includes('F9573'));
 });
 
 test('Neue Jahresregeln ab 01.01.2027: Telearbeitspauschale, Sachbezug Kfz 0 % und 0,375 %', () => {
@@ -490,9 +514,136 @@ test('Entwicklungshelfer*innen: KZ 243 gegen die Summe aus F6202, Toleranz 0,30 
   assert.ok(!roh({ ARTL: '01', ENTW: '0000100000', B243: '0000000000' }).includes('F6202'));
 });
 
-test('F6700 steht an zwei Elementen: Vorzeichen zu KZ 220 und zu KZ 260', () => {
-  assert.ok(roh({ VABL: '*' }).includes('F6700'));
-  assert.ok(roh({ V260: '*' }).includes('F6700'));
-  assert.ok(!roh({ V260: '*' }).includes('F6900'));
-  assert.equal(roh({ VABL: '*', V260: '*' }).filter((c) => c === 'F6700').length, 2);
+test('Vorzeichen zu „Lohnsteuer m. festen Sätzen" ist F6700, zu KZ 260 F6900 (Zeile berichtigt)', () => {
+  assert.deepEqual(roh({ VABL: '*' }), ['F6700']);
+  assert.deepEqual(roh({ V260: '*' }), ['F6900']);
+});
+
+// --- Stand 12/2026: Bedingungen je Erklärungsjahr und die Änderungen für 2026 ----
+
+/** Codes für ein Erklärungsjahr, mit Lohnzettelfeldern wie `mit`. */
+function codesJahr(
+  jahr: number,
+  felder: Record<string, string>,
+  betraege: Record<string, number> = {},
+): string[] {
+  const lz = mit(felder, betraege);
+  const saetze = lohnzettelSaetze({ ...UEBERMITTLUNG_2026, jahr, lohnzettel: [lz] }, BESTAND_OPT.erstellt);
+  return pruefeLohnzettel(saetze, '28', FEBRUAR).map((b) => b.code);
+}
+
+test('Grenzen je Erklärungsjahr: F3805, F9192, F5205', () => {
+  // KZ 215 über 9.300 €: 2026 ein Befund, 2024 und 2025 erst über 9.600 €.
+  assert.ok(codesJahr(2026, {}, { B215: 940_000, SB681: 940_000 }).includes('F3805'));
+  assert.ok(!codesJahr(2025, {}, { B215: 940_000, SB681: 940_000 }).includes('F3805'));
+  assert.ok(codesJahr(2024, {}, { B215: 960_001, SB681: 960_001 }).includes('F3805'));
+  // Erhöhter Verkehrsabsetzbetrag: 2024 bis 15.030 €, 2025 bis 15.782 €, 2026 bis 16.056 €.
+  const ervab = { ERVAB: 'J' };
+  const pendler = { BPEN: 10_000, BPEND: 1_000 };
+  assert.ok(codesJahr(2024, ervab, { ...pendler, B245: 1_550_000 }).includes('F9192'));
+  assert.ok(!codesJahr(2025, ervab, { ...pendler, B245: 1_550_000 }).includes('F9192'));
+  assert.ok(codesJahr(2025, ervab, { ...pendler, B245: 1_578_201 }).includes('F9192'));
+  // Auslandstätigkeit, ganzes Jahr: 2024 72.720 €, 2025 77.400 €, 2026 83.160 €.
+  assert.ok(codesJahr(2024, { ARTL: '16' }, { BAUS: 7_272_001 }).includes('F5205'));
+  assert.ok(!codesJahr(2025, { ARTL: '16' }, { BAUS: 7_740_000 }).includes('F5205'));
+  assert.ok(codesJahr(2025, { ARTL: '16' }, { BAUS: 7_740_001 }).includes('F5205'));
+});
+
+test('F4603 und F5804 je Erklärungsjahr', () => {
+  // KZ 226 mit Mitarbeitergewinnbeteiligung: Stand 12/2026 nennt #152 nicht mehr.
+  const ohneBstf = { B226: 10_000, MAGB: 50_000 };
+  assert.ok(codesJahr(2026, {}, ohneBstf).includes('F4603'));
+  // 2024: nur #58 zählt; eine Mitarbeiterprämie verhindert den Befund dort nicht.
+  assert.ok(codesJahr(2024, {}, { B226: 10_000, MAPR: 20_000 }).includes('F4603'));
+  assert.ok(!codesJahr(2025, {}, { B226: 10_000, MAPR: 20_000 }).includes('F4603'));
+  // F5804 2024 ohne Mitarbeiterprämie in der Summe: 100 € + (200 €) < 150 €?
+  const summe = { BSTF: 10_000, MAPR: 20_000, B226: 15_000 };
+  assert.ok(codesJahr(2024, {}, summe).includes('F5804'));
+  assert.ok(!codesJahr(2025, {}, summe).includes('F5804'));
+});
+
+test('F6201 je Erklärungsjahr: Zuschuss zur Kinderbetreuung erst ab 2025 in KZ 243', () => {
+  const zukb = { ZUKB: 100_000, B243: 100_000 };
+  assert.ok(!codesJahr(2026, { AKZKB: '01' }, zukb).includes('F6201'));
+  assert.ok(!codesJahr(2025, { AKZKB: '01' }, zukb).includes('F6201'));
+  assert.ok(codesJahr(2024, { AKZKB: '01' }, zukb).includes('F6201'));
+});
+
+test('Rechenblatt je Erklärungsjahr: das Beispiel 2025 löst F7002 aus', () => {
+  // Wie das Beispiel im Rechenblatt 2026 (beispiele-e14.test.ts), als Lohnzettel 2025.
+  const felder = { ENLZ: '0709', SOZS: '4', AVAB: 'J', PVLN: '1237', PGBD: '010180' };
+  const betraege = {
+    B210: 3_500_000,
+    B220: 2_500_000,
+    BIEB: 100,
+    B225: 100,
+    B245: 1_000_000,
+    BIEL: 50_000,
+    B260: 50_000,
+  };
+  for (const jahr of [2024, 2025, 2026]) {
+    const c = codesJahr(jahr, felder, betraege);
+    assert.ok(c.includes('F7002'), `${jahr}: ${c.join()}`);
+    assert.ok(!c.includes('F7003'), `${jahr}: ${c.join()}`);
+  }
+});
+
+test('Stand 12/2026 für 2026: F9633 ohne Alleinerzieher, F9705 ohne Sachbezug 0 %, Finanzamt 05', () => {
+  assert.ok(!roh({ PLST: 'J', AEAB: 'J' }).includes('F9633'));
+  assert.ok(roh({ PLST: 'J', AVAB: 'J' }).includes('F9633'));
+  // SBK00 = J (0 %) ohne Sachbezug: kein Befund mehr; Sachbezug nur mit SBK00: Befund.
+  assert.ok(!roh({ SBK00: 'J' }).includes('F9705'));
+  assert.ok(roh({ SBK00: 'J', BSBKFZ: '0000100000' }).includes('F9705'));
+  assert.ok(!roh({ SBK15: 'J', BSBKFZ: '0000100000' }).includes('F9705'));
+  assert.ok(!roh({ STNRA: '051234567' }).includes('F9901'));
+  assert.ok(roh({ STNRA: '021234567' }).includes('F9901'));
+});
+
+test('Erklärungsjahr aus dem Informationssatz: ein vertipptes JALZ bricht die Prüfung nicht ab', () => {
+  const c = roh({ JALZ: '2207' });
+  assert.ok(c.includes('F1704'), c.join());
+  const [info, l1] = lohnzettelSaetze(UEBERMITTLUNG_2026, BESTAND_OPT.erstellt);
+  const mitJahr = (jahr: string) => [{ ...info!, werte: { ...info!.werte, JAHR: jahr } }, l1!];
+  assert.throws(() => pruefeLohnzettel(mitJahr('2027'), '28'), /Erklärungsjahr 2027 des Informationssatzes/);
+  assert.throws(() => pruefeLohnzettel(mitJahr('2023'), '28'), /Erklärungsjahr 2023/);
+  // Die Grenzen nimmt die Prüfung aus dem Jahr des Informationssatzes, nicht aus dem JALZ.
+  const c2025 = befundeJahr(2025, { JALZ: '2026', B215: '0000940000', SB681: '0000940000' }, FEBRUAR).map(
+    (b) => b.code,
+  );
+  assert.ok(!c2025.includes('F3805'), c2025.join());
+  assert.ok(
+    befundeJahr(2026, { B215: '0000940000', SB681: '0000940000' }, FEBRUAR).some((b) => b.code === 'F3805'),
+  );
+  // Ohne lesbares Jahr im Informationssatz gilt das JALZ.
+  assert.throws(
+    () => pruefeLohnzettel([mitJahr('')[0]!, { ...l1!, werte: { ...l1!.werte, JALZ: '2027' } }], '28'),
+    /von Lohnzettel 1/,
+  );
+});
+
+test('Geburtsdatum in der Zukunft (F9680): am Tag aus „heute", sonst am Übermittlungsdatum', () => {
+  // Die Testdaten übermitteln am 15.01.2027.
+  assert.ok(roh({ GEBD: '01022027' }).includes('F9680'));
+  assert.ok(!roh({ GEBD: '01022027' }, LOHNZETTEL_2026, FEBRUAR).includes('F9680'));
+  assert.ok(roh({ GEBD: '01032027' }, LOHNZETTEL_2026, FEBRUAR).includes('F9680'));
+});
+
+test('Erreichbar: jeder Code, der für 2024 bis 2026 gelten kann, ist geprüft oder offen', () => {
+  // Prüftage: Beginn 2026 und jeder Tag, an dem sich für diese Jahre eine Zeile ändert.
+  const tage = ['2026-01-01', '2026-02-01', '2026-06-02', '2027-01-01'];
+  const erreichbar = [...L16_PRUEFKATALOG.keys()].filter((code) =>
+    [2024, 2025, 2026].some((jahr) => tage.some((tag) => l16Zeilen(code, { jahr, tag }).length > 0)),
+  );
+  const offen = erreichbar.filter((c) => !L16_GEPRUEFT.includes(c));
+  assert.deepEqual(offen.sort(), [...L16_NICHT_GEPRUEFT].sort());
+  assert.equal(erreichbar.length, 337);
+});
+
+test('Ohne gültigen Prüftag kommen außer Kraft gesetzte Zeilen nicht zurück', () => {
+  const lz = { ...LOHNZETTEL_2026, kinder: [{ KFAM: 'Weinzierl', KVON: 'Livia', KSTAAT: 'A' }] };
+  const [info, l1] = lohnzettelSaetze({ ...UEBERMITTLUNG_2026, lohnzettel: [lz] }, BESTAND_OPT.erstellt);
+  const c = pruefeLohnzettel([info!, { ...l1!, werte: { ...l1!.werte, DTUE: '20271340' } }], '28').map(
+    (b) => b.code,
+  );
+  for (const alt of ['KA11', 'KA21']) assert.ok(!c.includes(alt), c.join());
 });

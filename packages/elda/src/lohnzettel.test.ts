@@ -131,6 +131,14 @@ test('Version 29 für 2026: die Felder, die es erst ab 2027 gibt, bleiben leer',
     () => v29({ ...LOHNZETTEL_2026, kinder: [{ KFAM: 'Weinzierl', KBVFP: '0101' }] }),
     fehler("Kind 1: 'KBVFP' gibt es erst"),
   );
+  // Leerzeichen, 0 und „N" sagen nichts aus und gelten als leer.
+  assert.doesNotThrow(() =>
+    v29({
+      ...LOHNZETTEL_2026,
+      felder: { ...LOHNZETTEL_2026.felder, SBK37: 'N', TALV: ' ', AKFK: '00' },
+      betraege: { ...LOHNZETTEL_2026.betraege, AKFB: 0 },
+    }),
+  );
   // 2027 dürfen sie belegt sein.
   const lz2027 = { ...LOHNZETTEL_2026, felder: { ...LOHNZETTEL_2026.felder, TALV: 'J' } };
   assert.equal(

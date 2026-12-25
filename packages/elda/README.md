@@ -1655,23 +1655,29 @@ Feldnummer.
 **Prüfkatalog.** `pruefeLohnzettel` rechnet die Regeln des Prüfkatalogs L16
 nach (Finanzministerium, „L16 Prüfkatalog und Struktur", Stand 12/2026,
 Version 004 vom 01.12.2026, elda.at). Seit 0.23.0 bildet `pruefkatalog-l16.ts`
-den Katalog vollständig ab: **532 Zeilen zu 376 Codes**, je Zeile mit dem
+den Katalog vollständig ab: **532 Zeilen zu 377 Codes**, je Zeile mit dem
 Element des DM-Org, den Erklärungsjahren (Spalten „Von"/„Bis") und den Tagen,
 an denen ELDA sie anwendet („Aktiv"/„Inaktiv", gelesen als erster Tag ohne
-die Zeile). Angewendet wird je Code die Zeile, die zum Erklärungsjahr (`JALZ`)
-und zum Prüftag passt; Prüftag ist der Tag aus `heute`, sonst das
-Übermittlungsdatum `DTUE`. So prüft das Paket einen Lohnzettel 2026 im
+die Zeile). Angewendet wird je Code die Zeile, die zum Erklärungsjahr (Jahr
+des Informationssatzes) und zum Prüftag passt; Prüftag ist der Tag aus
+`heute`, sonst das Übermittlungsdatum `DTUE`. Ist auch das kein Kalendertag,
+gelten nur Zeilen, die der Katalog nicht außer Kraft setzt. So prüft das Paket einen Lohnzettel 2026 im
 Dezember 2026 anders als im Februar 2027, wie ELDA: Ab 01.01.2027 sperrt etwa
 ein unzulässiges Übermittlungsdatum (`F0800` N statt P), die
 Mitarbeiterprämie 2026 über 500 € wird angemerkt (`F9576`), und `F5804` prüft
 auch eine Mitarbeiterprämie allein.
 
-Nachgerechnet werden alle Codes, die für die Jahre 2024 bis 2026 gelten können
-(**351 Codes**, `L16_GEPRUEFT`), bis auf zwei mit Begründung in `L16_OFFEN`.
-Erklärungsjahre ab 2027 prüft `pruefeLohnzettel` noch nicht: Dort ändert der
-Katalog Bedingungen (`F6201` mit dem Aktivitätsfreibetrag, `KA62` mit 25 %,
-75 % und variablem Familienbonus Plus), die das Paket noch nicht kennt; es wirft
-statt falsch zu prüfen. Darunter:
+Erklärungsjahr ist das Jahr des Informationssatzes. Von den **337 Codes** mit
+einer Zeile, die für 2024 bis 2026 gelten kann, rechnet das Paket **335** nach;
+die zwei übrigen stehen mit Begründung in `L16_OFFEN`. (`L16_GEPRUEFT` listet
+alle Codes mit Regel, auch solche, die nur für frühere Jahre gelten.) Wo der
+Katalog je Jahr andere Grenzen oder Summen führt (`F3805`, `F4603`, `F5205`,
+`F5804`, `F6201`, `F9192`, das Rechenblatt zu `F7002`/`F7003`), rechnet die
+Regel mit denen des Jahres. Erklärungsjahre vor 2024 und ab 2027 prüft
+`pruefeLohnzettel` nicht: Ab 2027 ändert der Katalog Bedingungen (`F6201` mit
+dem Aktivitätsfreibetrag, `KA62` mit 25 %, 75 % und variablem Familienbonus
+Plus), die das Paket noch nicht kennt; es wirft statt falsch zu prüfen.
+Darunter:
 
 - die Format-, Vorzeichen- und Wertregeln auf dem rohen Satz („Unzulässiges
   Vorzeichen", „unzulässiger Wert", Datum, Uhrzeit, `TTMM`) — der Bau stellt
@@ -1688,10 +1694,12 @@ statt falsch zu prüfen. Darunter:
 - die Summenregeln (`F4800` KZ 230, `F6201` KZ 243, `F6401` KZ 245, `F7004`
   KZ 260), die Einschränkungen je Lohnzettelart, Höchstbeträge, die
   Kinderblöcke (`KA…` für Kind 1, `KB…` für Kind 2 usw.);
-- das Rechenblatt `7002u3 2026` (in Version 09 `FC 7002, 7003 für KJ 2026`,
-  inhaltlich gleich), das die Lohnsteuer gegen eine
-  „Jahressteuer nach Tarif" hält (`jahressteuerNachRechenblatt2026`, getestet
-  mit dem Beispiel des Blatts), samt `F7011`/`F7012` beim freiwilligen
+- die Rechenblätter `7002u3 2024` bis `7002u3 2026` (das Blatt 2026 hieß in
+  Version 09 `FC 7002, 7003 für KJ 2026`, inhaltlich gleich), die die Lohnsteuer
+  gegen eine „Jahressteuer nach Tarif" halten (`jahressteuerNachRechenblatt(jahr,
+  …)`, getestet mit den Beispielen der Blätter). Bis zur Freigrenze ist die
+  Steuer auf sonstige Bezüge 0 €, und geprüft wird trotzdem, wie das Blatt 2024
+  es vorrechnet; bis 0.22.0 entfiel die Prüfung dort. Dazu `F7011`/`F7012` beim freiwilligen
   Lohnsteuerabzug ausländischer Arbeitgeber (gemeldet zusätzlich zu
   `F7002`/`F7003` — ob ELDA dann nur einen Code ausgibt, sagt der Katalog
   nicht).
@@ -1710,21 +1718,50 @@ erklärt keines. Das Paket deutet diese Buchstaben nicht.
 
 **Katalogzeilen nachschlagen.** `l16Regel(code, { jahr, tag })` liefert die Zeile,
 die ELDA für Jahr und Prüftag angewendet hat, auch zum Rohcode der Mitteilung
-(`1706`, `6201_2026`); `l16Zeilen` liefert alle Zeilen je Element (`F6700` steht
-an `VABL` und an `V260`). `L16_PRUEFKATALOG` ordnet jedem Code seine Zeilen zu,
+(`1706`, `6201_2026`), ohne Tag notfalls eine außer Kraft gesetzte;
+`l16Zeilen` liefert je Element eine Zeile, ohne Tag nur solche, die der Katalog
+nicht außer Kraft setzt. `L16_PRUEFKATALOG` ordnet jedem Code seine Zeilen zu,
 seit 0.23.0 als Liste statt einer Zeile.
 
-**„Auf Monate aliquotiert".** Sieben Regeln (`F4802`, `F5205`, `F5402`,
-`F7402`, `F8202`, `F9121`, `F7006`) aliquotieren eine Grenze „entsprechend Feld
-15 und 16", ohne zu sagen, wie — der Katalog 2025 (Version 10) sagt es auch
-nicht. Geprüft wird deshalb, was unter **jeder** naheliegenden Lesart gilt: Bei
-einer Obergrenze zählt der größte Anteil (angebrochene Monate voll, oder Tage
-durch 360), bei einer Untergrenze der kleinste (nur volle Kalendermonate, oder
-Tage durch 366), bei einem Sollwert mit Toleranz der ganze Bereich dazwischen.
-Ein Befund heißt also: Die Regel schlägt an, wie immer ELDA aliquotiert. Ein
-Pendlereuro von 3.050 € im ganzen Jahr liegt über 3.000 €, aber unter 365/360
-davon — er bleibt ohne Befund. Ebenso `F7010`, dessen „Anzahl der Tage" Beginn
-und Ende ein- oder ausschließen kann.
+**Eine Zeile berichtigt.** Beim Vorzeichen zu KZ 260 (Element 69) führt das
+Blatt den Code `6700`, der dem Vorzeichen zu „Lohnsteuer m. festen Sätzen"
+(Element 67) gehört; das Blatt „L16 Fehlertexte" derselben Datei und Version 09
+führen für Element 69 `6900` „Unzulässiges Vorzeichen zu KZ 260". Das Paket
+übernimmt `F6900`.
+
+**„Auf Monate aliquotiert".** Seit Stand 12/2026 sagt der Katalog, wie:
+„X / 12 * (#16 - #15 + 1)", der Jahresbetrag durch 12 mal die Kalendermonate
+von Beginn bis Ende, angebrochene voll (`F4802`, `F5205`, `F5402`, `F7402`,
+`F9121`, `F8202` bei 5.434 €; die 3.868 € in `F8202` aliquotiert er nicht).
+Ein Pendlereuro (`F9121`) vom 15.01. bis 10.03. darf also 3.000 € × 3/12 = 750 €
+betragen. Bis 0.22.0 prüfte das Paket nur, was unter jeder Lesart galt.
+`F7006` aliquotiert „auf Tage", ohne den Nenner zu nennen; dort und bei
+`F7010` („Anzahl der Tage" mit oder ohne Endtag) gilt das weiter: Ein Befund
+heißt, die Regel schlägt an, wie immer ELDA zählt.
+
+**Stand 12/2026 gegenüber Version 09.** Wo beide auseinandergehen, folgt das
+Paket Stand 12/2026. Für Lohnzettel 2026 ändert das:
+
+- Bedingungen: `F4603` ohne Mitarbeitergewinnbeteiligung, `F9633` ohne
+  Alleinerzieher (#34), `F9705` ohne Sachbezug 0 % (`SBK00`), `F9901` mit
+  Finanzamt 05, die Aliquotierung (oben), `F4400` und `F6202` jetzt eindeutig;
+  ab 01.01.2027 `F5804` auch bei einer Mitarbeiterprämie allein, `F9573` auch
+  für Jahre nach 2026.
+- Fehlerstatus: `F5403`, `F6202` und `F7009` `P` statt `N`; `F3001` `P` statt
+  `P (I)`; `F7012` `G(H)` statt `G (P)`; `F1101`, `F1200` und `F9020` ohne
+  Status (`''`); ab 01.01.2027 `F0800` `N` statt `P`. Die Schreibweise folgt dem
+  Katalog (`P(I)`, `P(H)`, `P(F)`, `I(F)` statt `P (I)` usw.).
+- Unterbrechung: `J` bei `F0900`, `F2891`, `F5404`, `F9031`, `F9560`, `F9583`
+  und `F9620`, die Version 09 ohne Angabe führte; `F9020` ohne Unterbrechung
+  und ohne Lohnzettelart.
+- Lohnzettelarten: `F2900`, `F3000` und `F3001` für alle Arten, `F5201` auch
+  für Art 16, `F6601` nicht mehr für Art 8, `F9633` für Art 1 und 8 (Version 09:
+  1 und 18); ab 01.01.2027 `F6802` eingeschränkt und `F9220` für alle.
+- Neu: `F4900`, `F5004`, `F9434`, `F9576`, `F9746`, `F9786`, `N200` bis
+  `N213` (`N214` bis `N216` erst für spätere Jahre). Weg: `F1603`; `F0200` und
+  `F0700` ab 01.01.2027; `F9575` gilt nur noch für 2025; `KA10`, `KA11`,
+  `KA12`, `KA15` und `KA21` seit 01.11.2022; weitere Codes nur für Jahre vor
+  2024 (`F9071`, `F9180`, `F9550` …).
 
 **Lesarten, die im Code begründet sind:** Das Sterbedatum (Katalog Feld 98)
 und die Aushilfskräfte (Feld 139/140) führt die Feldtabelle der Version 28 nur
@@ -1740,7 +1777,10 @@ keine Art – gelesen als „für jede Lohnzettelart".
 Sterbedatum) misst sich am Tag, an dem die Datei bei ELDA einlangt. Den kennt
 nur der Aufrufer: `pruefeLohnzettel(saetze, '28', { heute: new Date() })`.
 Ohne `heute` entfallen diese zwei Prüfungen, und die Katalogzeilen wählt das
-Übermittlungsdatum `DTUE`. Regeln zum „laufenden Jahr" rechnen immer mit `DTUE`.
+Übermittlungsdatum `DTUE`; ein Geburtsdatum in der Zukunft (`F9680`, `F9690`)
+misst sich dann an `DTUE`. Das kann eine Prüfung verschieben: `F6201` gilt für
+2025 und 2026 erst ab dem Prüftag 02.06.2026, ohne `heute` also nur bei einem
+Übermittlungsdatum ab dann. Regeln zum „laufenden Jahr" rechnen immer mit `DTUE`.
 
 **Offen** (`L16_OFFEN`) — Fragen an ELDA bzw. Fälle für den Kundentest:
 

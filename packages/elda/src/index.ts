@@ -212,6 +212,7 @@ export { FELDER_I1, SATZLAENGE_I1 } from './felder-e13';
 export { PFLICHT_I1, PFLICHT_L1, PFLICHT_KIND } from './pflicht-e14';
 export {
   pruefeLohnzettel,
+  jahressteuerNachRechenblatt,
   jahressteuerNachRechenblatt2026,
   L16_GEPRUEFT,
   L16_NICHT_GEPRUEFT,
@@ -220,6 +221,7 @@ export {
   steuernummerPruefzifferGueltig,
   type LohnzettelBefund,
   type LohnzettelPruefOptionen,
+  type RechenblattEingaben,
 } from './pruefung-e14';
 export {
   L16_PRUEFKATALOG,

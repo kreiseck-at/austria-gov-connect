@@ -28,24 +28,31 @@
  * **Elemente.** Die Spalte „Element" nennt das Feld mit dem Namen des DM-Org
  * (`B243`, `HOTA`). Reservefelder heißen dort nur `RESE`; hier stehen sie mit
  * dem Namen der Feldtabelle (`RESE_51`, `RESE_52`, `RESE_99`, `RESE_140`,
- * `RESE_141`). Zwei Zeilen von 2018 (Finanzamtsnummern) haben kein Element
- * (`''`). Die Spalte „Element Nr." (`feld`) zählt nach dem Blatt
+ * `RESE_141`). Fünf Zeilen haben kein Element (`''`): `F0480` und `F0481`
+ * (bis 2018) sowie `F9900` und zweimal `F9901` (Finanzamtsnummer). Die Spalte „Element Nr." (`feld`) zählt nach dem Blatt
  * „L16 Mitteilungssatz", nicht nach der Feldtabelle des DM-Org: KZ 210 ist
  * dort 36, im DM-Org Feld 38 (`B210`).
  *
  * **Fehlerstatus und Indikation** stehen wörtlich (`N`, `P`, `G(H)`, `P(I)` …).
  * Das Blatt „Erläuterungen" erklärt `P`, `N`, `T` und `S` (siehe
  * {@link L16_STATUS}), nicht aber `G` und `I`. Vier Zeilen führen keinen
- * Status (`F1101`, `F1200`, `F9020`): hier `''`.
+ * Status (zwei zu `F1101`, je eine zu `F1200` und `F9020`): hier `''`.
  *
  * **Fehlertexte** aus der Spalte „Fehlertext". Für `F9080`, `F9110`, `F9213`
  * und `F9802` findet der Katalog keinen Text (`#N/A`); übernommen sind die
  * Texte aus Version 09 vom 17.02.2026. Ohne Text bleiben `F0200`, `F0480`,
  * `F0481`, `F0580`, `F0581` und `F1200`.
  *
+ * **Eine Zeile berichtigt:** Beim Vorzeichen zu KZ 260 (Element 69, `V260`)
+ * führt das Blatt `6700`, den Code des Vorzeichens zu „Lohnsteuer m. festen
+ * Sätzen" (Element 67, `VABL`); der Fehlertext ist eine Formel auf den Code und
+ * zeigt deshalb den Text von 6700. Das Blatt „L16 Fehlertexte" derselben Datei
+ * führt für Element 69 den Code 6900 „Unzulässiges Vorzeichen zu KZ 260", ebenso
+ * Version 09, und die Codes bilden sich sonst aus der Elementnummer. Hier steht
+ * die Zeile deshalb als `F6900` mit diesem Text.
+ *
  * **Auffälligkeiten des Katalogs**, so übernommen, wie sie dort stehen:
- * `F6700` steht sowohl beim Vorzeichen zu KZ 220 (`VABL`) als auch beim
- * Vorzeichen zu KZ 260 (`V260`, in Version 09 `F6900`); `F9633` gilt für die
+ * `F9633` gilt für die
  * Lohnzettelarten 1 und 8 (Version 09 und `F9632`: 1 und 18); die Bedingung von
  * `N202` nennt Element 1001, Zeile und Text gehören zu 1003. `F9411` hat für das
  * Erklärungsjahr 2026 eine Zeile mit Aktiv = Inaktiv = 2027-01-01, gilt also
@@ -274,7 +281,7 @@ const ZEILEN: readonly Zeile[] = [
   ["F6802", "68", "BABL", "1-2,7-8,12,16-18,20-24", "J", "P", "N", "Keine Angabe von Bezügen zu ‘Lohnst. m. festen Sätzen’", null, null, "2027-01-01", null],
   ["F6802", "68", "BABL", "1-24", "J", "P", "N", "Keine Angabe von Bezügen zu ‘Lohnst. m. festen Sätzen’", null, null, null, "2027-01-01"],
   ["F6803", "68", "BABL", "1-24", "J", "G", "N", "\"insg. einbeh. Lohnsteuer\" darf nicht geringer sein als \"Lohnst. m. festen Sätzen\"", null, null, "2025-01-01", null],
-  ["F6700", "69", "V260", "1-24", "J", "N", "N", "Unzulässiges Vorzeichen zu ‘Lohnsteuer m. festen Sätzen’", null, null, null, null],
+  ["F6900", "69", "V260", "1-24", "J", "N", "N", "Unzulässiges Vorzeichen zu KZ 260", null, null, null, null],
   ["F7000", "70", "B260", "1-24", "J", "N", "N", "Unzulässiger Wert in KZ 260", null, null, null, null],
   ["F7001", "70", "B260", "5-6,11-12,15,19,22", "J", "N", "N", "KZ 260 bei dieser Lohnzettelart unzulässig", null, null, null, null],
   ["F7002", "70", "B260", "1,18,24", "N", "P(F)", "N", "Lohnsteuer zur Bem. Grundlage zu gering (Normverhältnis)", 2027, 2027, "2027-01-01", null],
@@ -704,9 +711,10 @@ export interface L16Zeitpunkt {
 
 /**
  * Die Zeilen eines Codes, die für Jahr und Tag gelten, je Element höchstens
- * eine. Passen zu einem Element mehrere, gilt die zuletzt in Kraft gesetzte:
- * Ohne Tag ist das die Regel, und der Katalog setzt eine ältere Zeile nicht
- * immer inaktiv (`F6201` für Jahre bis 2016 hat zwei Zeilen, die zugleich
+ * eine. Ohne Tag gelten nur Zeilen, die der Katalog nicht außer Kraft setzt
+ * (ohne „Inaktiv"). Passen zu einem Element mehrere, gilt die zuletzt in Kraft
+ * gesetzte: Ohne Tag ist das die Regel, und der Katalog setzt eine ältere Zeile
+ * nicht immer inaktiv (`F6201` für Jahre bis 2016 hat zwei Zeilen, die zugleich
  * gelten). Für die Jahre ab 2017 kommt das in Stand 12/2026 nicht vor.
  */
 export function l16Zeilen(code: string, wann: L16Zeitpunkt = {}): L16Regel[] {
@@ -714,7 +722,7 @@ export function l16Zeilen(code: string, wann: L16Zeitpunkt = {}): L16Regel[] {
   const alle = (L16_PRUEFKATALOG.get(code) ?? []).filter(
     (r) =>
       (wann.jahr === undefined || l16RegelGiltFuerJahr(r, wann.jahr)) &&
-      (tag === undefined || l16RegelGiltAmTag(r, tag)),
+      (tag === undefined ? r.inaktivAb === null : l16RegelGiltAmTag(r, tag)),
   );
   const jeElement = new Map<string, L16Regel>();
   for (const r of alle) {
@@ -736,14 +744,31 @@ export function l16Zeilen(code: string, wann: L16Zeitpunkt = {}): L16Regel[] {
  * @param wann Erklärungsjahr und Tag der Prüfung; je genauer, desto sicherer
  *   die Zeile, die ELDA angewendet hat. Ohne Tag die zuletzt in Kraft gesetzte.
  * @returns die Zeile, oder `undefined`, wenn der Katalog den Code für Jahr und
- *   Tag nicht kennt.
+ *   Tag nicht kennt. Ohne Tag auch eine außer Kraft gesetzte Zeile, wenn keine
+ *   andere passt: Eine Mitteilung kann einen Code nennen, den ELDA heute nicht
+ *   mehr prüft (`F0200` ab 2027).
  */
 export function l16Regel(code: string, wann: L16Zeitpunkt = {}): L16Regel | undefined {
   const c = code.trim();
   const mitJahr = /^F?(\d{4})_(\d{4})$/.exec(c);
-  if (mitJahr) return l16Zeilen(`F${mitJahr[1]}`, { jahr: Number(mitJahr[2]), ...wann })[0];
-  const schluessel = /^\d{4}$/.test(c) ? `F${c}` : c;
-  return l16Zeilen(schluessel, wann)[0];
+  const schluessel = mitJahr ? `F${mitJahr[1]}` : /^\d{4}$/.test(c) ? `F${c}` : c;
+  const genau: L16Zeitpunkt = {
+    jahr: wann.jahr ?? (mitJahr ? Number(mitJahr[2]) : undefined),
+    tag: wann.tag,
+  };
+  const treffer = l16Zeilen(schluessel, genau)[0];
+  if (treffer !== undefined || genau.tag !== undefined) return treffer;
+  return (L16_PRUEFKATALOG.get(schluessel) ?? [])
+    .filter((r) => (genau.jahr === undefined || l16RegelGiltFuerJahr(r, genau.jahr)) && !leereSpanne(r))
+    .reduce<L16Regel | undefined>(
+      (best, r) => (best === undefined || (r.inaktivAb ?? '') > (best.inaktivAb ?? '') ? r : best),
+      undefined,
+    );
+}
+
+/** Zeile mit Aktiv = Inaktiv (oder später): gilt an keinem Tag. */
+function leereSpanne(r: L16Regel): boolean {
+  return r.aktivAb !== null && r.inaktivAb !== null && r.aktivAb >= r.inaktivAb;
 }
 
 /**

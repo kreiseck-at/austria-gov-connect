@@ -15,7 +15,7 @@ import { steuernummerPruefzifferGueltig, vsnrPruefzifferGueltig } from './pruefz
  * machen lässt — Format-, Vorzeichen- und Wertebereichsregeln auf dem rohen
  * Satz, Summenregeln, Plausibilitätsgrenzen, Abhängigkeiten zwischen Feldern,
  * die Lohnzettelarten-Einschränkungen, die Prüfziffern und das Rechenblatt
- * `7002u3 2026`. {@link L16_GEPRUEFT} listet sie,
+ * `7002u3 2024` bis `7002u3 2026`. {@link L16_GEPRUEFT} listet sie,
  * {@link L16_NICHT_GEPRUEFT} den Rest; warum jeder davon offen ist, steht bei
  * {@link L16_OFFEN}.
  *
@@ -51,29 +51,30 @@ import { steuernummerPruefzifferGueltig, vsnrPruefzifferGueltig } from './pruefz
  *   verdoppeln, deren Ziffernsummen und die Ziffern an den Stellen 1, 3, 5
  *   und 7 addieren, auf die nächste Dekade ergänzen.
  *
- * **Aliquotierung.** Die Regeln „auf Monate aliquotiert (entsprechend Feld 15
- * und 16)" (`F4802`, `F5205`, `F5402`, `F7402`, `F8202`, `F9121`, `F7006`)
- * sagen nicht, wie aliquotiert wird; der Katalog 2025 (Version 10) auch
- * nicht. Geprüft wird deshalb nur, was unter **jeder** naheliegenden Lesart
- * gilt: Für eine Obergrenze zählt der größte Anteil (angebrochene Monate voll,
- * oder Tage durch 360), für eine Untergrenze der kleinste (nur volle
- * Kalendermonate, oder Tage durch 366), bei einem Sollwert mit Toleranz der
- * ganze Bereich dazwischen. Ein Befund heißt dann: Die Regel schlägt an, wie
- * immer ELDA aliquotiert. Grenzfälle dazwischen bleiben unentdeckt, ein
- * falscher Befund entsteht nicht. Dasselbe gilt für `F7010`, dessen „Anzahl
- * der Tage" Beginn und Ende ein- oder ausschließen kann.
+ * **Aliquotierung.** Stand 12/2026 schreibt aus, wie „auf Monate aliquotiert"
+ * wird: „X / 12 * (#16 - #15 + 1)", also der Jahresbetrag durch 12 mal die
+ * Kalendermonate von Beginn bis Ende, angebrochene voll (`F4802`, `F5205`,
+ * `F5402`, `F7402`, `F9121` und `F8202` bei 5.434 €; die Grenze von 3.868 € in
+ * `F8202` aliquotiert der Katalog nicht). `F7006` aliquotiert „auf Tage", ohne
+ * den Nenner zu nennen: Dort wird nur geprüft, was unter jeder naheliegenden
+ * Lesart gilt (Tage durch 360 bis Tage ohne Endtag durch 366), ebenso bei
+ * `F7010`, dessen „Anzahl der Tage" Beginn und Ende ein- oder ausschließen
+ * kann. Ein Befund heißt dort: Die Regel schlägt an, wie immer ELDA zählt.
  *
  * **Bezugsdatum.** Regeln, die vom „laufenden Jahr" oder vom „aktuellen Datum
  * bei ELDA Eingang" sprechen (`F1702`, `F1703`, `F1705`, `F1706`), rechnen hier
  * mit dem Übermittlungsdatum DTUE des Lohnzettels — dem Tag, an dem die Datei
- * an ELDA geht.
+ * an ELDA geht. Ein Geburtsdatum „> aktuelles Datum" (`F9680`, `F9690`) misst
+ * sich am Tag aus {@link LohnzettelPruefOptionen.heute}, ohne ihn an DTUE.
  *
  * **Anwendbarkeit.** Angewendet wird je Code die Zeile des Katalogs, deren
- * Spanne „Von"/„Bis" das Erklärungsjahr (JALZ) enthält und deren Spanne
- * „Aktiv"/„Inaktiv" den Prüftag. Prüftag ist der Tag aus
- * {@link LohnzettelPruefOptionen.heute}, sonst das Übermittlungsdatum DTUE des
- * Lohnzettels; ist auch das kein Datum, gilt je Element die zuletzt in Kraft
- * gesetzte Zeile. Jede Zeile gilt nur für die Lohnzettelarten ihrer Spalte
+ * Spanne „Von"/„Bis" das Erklärungsjahr enthält und deren Spanne
+ * „Aktiv"/„Inaktiv" den Prüftag. Erklärungsjahr ist das Jahr des
+ * Informationssatzes (JAHR; jedes JALZ muss ihm gleichen, `F1704`), fehlt es,
+ * das JALZ. Prüftag ist der Tag aus {@link LohnzettelPruefOptionen.heute},
+ * sonst das Übermittlungsdatum DTUE des Lohnzettels; ist auch das kein Datum,
+ * gilt je Element die zuletzt in Kraft gesetzte der Zeilen, die der Katalog
+ * nicht außer Kraft setzt. Jede Zeile gilt nur für die Lohnzettelarten ihrer Spalte
  * „Art". Zeilen mit `N` in der Spalte „Unterbrechung" entfallen, wenn ANME =
  * `J`; ist die Zelle leer, gilt die Zeile immer. Bei unzulässiger
  * Lohnzettelart meldet die Prüfung nur `F1100`; welche Regeln dann
@@ -87,11 +88,14 @@ import { steuernummerPruefzifferGueltig, vsnrPruefzifferGueltig } from './pruefz
  *
  * **Version und Jahr.** Version 28 und 29 haben für Erklärungsjahre bis 2026
  * dieselben Felder (die fünf neuen Felder der Version 29 bleiben dann leer,
- * `lohnzettel.ts`), geprüft wird beide gleich. Erklärungsjahre ab 2027 rechnet
- * das Paket noch nicht nach: Dort ändert der Katalog Bedingungen (`F6201` mit
- * dem Aktivitätsfreibetrag, `KA62` mit 25 %, 75 % und variablem Familienbonus
- * Plus), die keine Regel hier kennt; die Prüfung verweigert sie, statt die
- * falschen anzuwenden.
+ * `lohnzettel.ts`), geprüft wird beide gleich. Nachgerechnet werden die
+ * Erklärungsjahre 2024 bis 2026; wo der Katalog je Jahr andere Grenzen oder
+ * Summen führt (`F3805`, `F4603`, `F5205`, `F5804`, `F6201`, `F9192` und das
+ * Rechenblatt zu `F7002`/`F7003`), rechnet die Regel mit denen des Jahres.
+ * Erklärungsjahre ab 2027 rechnet das Paket noch nicht nach: Dort ändert der
+ * Katalog Bedingungen (`F6201` mit dem Aktivitätsfreibetrag, `KA62` mit 25 %,
+ * 75 % und variablem Familienbonus Plus), die keine Regel hier kennt; die
+ * Prüfung verweigert sie wie Jahre vor 2024, statt die falschen anzuwenden.
  */
 
 /** Ein Befund mit dem Code, den ELDA dafür zurückmelden würde. */
@@ -114,8 +118,15 @@ interface Kontext {
   info: Readonly<Record<string, string | undefined>>;
   version: Lohnzettelversion;
   artl: number;
+  /** Erklärungsjahr der Prüfung (siehe Modulkopf), `NaN`, wenn es keines gibt. */
+  jahr: number;
   /** Tag des Einlangens bei ELDA als JJJJMMTT, falls der Aufrufer ihn nennt. */
   heute?: string;
+}
+
+/** Wert des Erklärungsjahrs 2024, 2025 oder 2026; ohne Erklärungsjahr der von 2026. */
+function jeJahr<T>(k: Kontext, werte: Readonly<{ 2024: T; 2025: T; 2026: T }>): T {
+  return k.jahr === 2024 ? werte[2024] : k.jahr === 2025 ? werte[2025] : werte[2026];
 }
 
 function s(k: Kontext, name: string): string {
@@ -181,20 +192,13 @@ const LOHNZETTELARTEN = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 15, 16, 17, 
 
 /** Finanzamtsnummern laut `F9901`. */
 const FINANZAMT = new Set(
-  '03,04,06,07,08,09,11,12,15,16,18,22,23,29,33,38,41,46,51,52,53,54,57,59,61,65,67,68,69,71,72,81,82,83,84,90,91,93,97,98'.split(
+  '03,04,05,06,07,08,09,11,12,15,16,18,22,23,29,33,38,41,46,51,52,53,54,57,59,61,65,67,68,69,71,72,81,82,83,84,90,91,93,97,98'.split(
     ',',
   ),
 );
 
-/**
- * Rechenblatt `FC 7002, 7003 für KJ 2026`: die „Jahressteuer nach Tarif"
- * (SUMME I), gegen die KZ 260 geprüft wird. Beträge in Euro, wie im Blatt.
- *
- * Für eine Bemessungsgrundlage der sonstigen Bezüge bis 2.615 € enthält das
- * Blatt keine Zeile — dann liefert die Funktion `undefined`, und die Prüfung
- * entfällt.
- */
-export function jahressteuerNachRechenblatt2026(e: {
+/** Eingaben der Rechenblätter `7002u3 <Jahr>`, in Euro wie im Blatt. */
+export interface RechenblattEingaben {
   kz220: number;
   kz225: number;
   kz245: number;
@@ -207,71 +211,169 @@ export function jahressteuerNachRechenblatt2026(e: {
   erhoehterPab: boolean;
   pendlerpauschale: number;
   fabo: number;
-}): number | undefined {
+}
+
+/** Was die Rechenblätter je Jahr unterscheidet (Euro, wie im Blatt). */
+interface RechenblattWerte {
+  /** „WENN BMGsB > …": bis dahin keine Steuer auf sonstige Bezüge. */
+  freigrenze: number;
+  /** „(BMGsB - …) * 0,3": Einschleifen über der Freigrenze. */
+  abzug30: number;
+  /** Tarifstufen: Obergrenze, Steuersatz, Steuer an der Untergrenze. */
+  stufen: readonly (readonly [number, number, number])[];
+  /** Alleinverdiener- oder Alleinerzieherabsetzbetrag: ein Kind, zwei Kinder, je weiteres. */
+  avab: readonly [number, number, number];
+  /** Verkehrsabsetzbetrag mit Pendlerpauschale: erhöht bis, erhöhter Betrag, normal ab, normaler Betrag. */
+  vab: readonly [number, number, number, number];
+  /** Pensionistenabsetzbetrag: voll bis unter, Betrag, Einschleifen bis. */
+  pab: readonly [number, number, number];
+  /** Erhöhter Pensionistenabsetzbetrag: voll bis unter, Betrag, Einschleifen bis. */
+  epab: readonly [number, number, number];
+}
+
+/** Die Zahlen der Blätter `7002u3 2024`, `7002u3 2025` und `7002u3 2026` (Stand 12/2026). */
+const RECHENBLATT: Readonly<Record<2024 | 2025 | 2026, RechenblattWerte>> = {
+  2024: {
+    freigrenze: 2447,
+    abzug30: 2330,
+    stufen: [
+      [12816, 0, 0],
+      [20818, 0.2, 0],
+      [34513, 0.3, 1600.4],
+      [66612, 0.4, 5708.9],
+      [99266, 0.48, 18548.5],
+      [1000000, 0.5, 34222.42],
+      [Infinity, 0.55, 484589.42],
+    ],
+    avab: [572, 774, 255],
+    vab: [14106, 798, 15030, 463],
+    pab: [20233, 954, 29482],
+    epab: [23043, 1405, 29482],
+  },
+  2025: {
+    freigrenze: 2570,
+    abzug30: 2447,
+    stufen: [
+      [13308, 0, 0],
+      [21617, 0.2, 0],
+      [35836, 0.3, 1661.8],
+      [69166, 0.4, 5927.5],
+      [103072, 0.48, 19259.5],
+      [1000000, 0.5, 35534.38],
+      [Infinity, 0.55, 483998.38],
+    ],
+    avab: [601, 813, 268],
+    vab: [14812, 838, 15782, 487],
+    pab: [21245, 1002, 30957],
+    epab: [24196, 1476, 30957],
+  },
+  2026: {
+    freigrenze: 2615,
+    abzug30: 2490,
+    stufen: [
+      [13539, 0, 0],
+      [21992, 0.2, 0],
+      [36458, 0.3, 1690.6],
+      [70365, 0.4, 6030.4],
+      [104859, 0.48, 19593.2],
+      [1000000, 0.5, 36150.32],
+      [Infinity, 0.55, 483720.82],
+    ],
+    avab: [612, 828, 273],
+    vab: [15069, 853, 16056, 496],
+    pab: [21614, 1020, 31494],
+    epab: [24616, 1502, 31494],
+  },
+};
+
+/** Abzug des (erhöhten) Pensionistenabsetzbetrags: voll, dann eingeschliffen bis null. */
+function pensionistenabsetzbetrag(
+  summeA: number,
+  [vollBis, betrag, bis]: readonly [number, number, number],
+): number {
+  if (summeA < vollBis) return betrag;
+  if (summeA < bis) return ((bis - summeA) * betrag) / (bis - vollBis);
+  return 0;
+}
+
+/**
+ * Rechenblatt `7002u3 <Jahr>` (2024 bis 2026): die „Jahressteuer nach Tarif"
+ * (SUMME I), gegen die KZ 260 geprüft wird. Beträge in Euro, wie im Blatt.
+ *
+ * Bis zur Freigrenze ist die Steuer auf sonstige Bezüge 0: Die Zeilen des
+ * Blatts ergeben dann 0, und das Blatt 2024 rechnet genau so ein Beispiel vor
+ * („Die Steuer auf Sonstige Bezüge muss immer mitgerechnet werden").
+ *
+ * @returns SUMME I, oder `undefined` für ein Jahr ohne Rechenblatt im Paket.
+ */
+export function jahressteuerNachRechenblatt(jahr: number, e: RechenblattEingaben): number | undefined {
+  const w = jahr === 2024 || jahr === 2025 || jahr === 2026 ? RECHENBLATT[jahr] : undefined;
+  if (w === undefined) return undefined;
   const bmg = e.kz220 - e.kz225;
-  let steuerSonstige: number;
+  let steuerSonstige = 0;
   let ueberhang = 0;
-  if (bmg > 2615 && bmg <= 25000) {
-    steuerSonstige = Math.min((bmg - 620) * 0.06, (bmg - 2490) * 0.3);
-  } else if (bmg > 25000 && bmg <= 50000) {
-    steuerSonstige = (bmg - 25000) * 0.27 + 1462.8;
-  } else if (bmg > 50000 && bmg <= 83333) {
-    steuerSonstige = (bmg - 50000) * 0.3575 + 8212.8;
-  } else if (bmg > 83333) {
+  if (bmg > 83333) {
     steuerSonstige = 20129.3475;
     ueberhang = bmg - 83333;
-  } else {
-    return undefined;
+  } else if (bmg > 50000) {
+    steuerSonstige = (bmg - 50000) * 0.3575 + 8212.8;
+  } else if (bmg > 25000) {
+    steuerSonstige = (bmg - 25000) * 0.27 + 1462.8;
+  } else if (bmg > w.freigrenze) {
+    steuerSonstige = Math.min((bmg - 620) * 0.06, (bmg - w.abzug30) * 0.3);
   }
 
   const faktor = e.tage / 365;
   const summeA = (e.kz245 + ueberhang - e.freibetrag105 - e.freibetrag35) / faktor;
   const summeB = e.sozialeStellung < 6 ? summeA - 132 : summeA;
 
-  let summeH: number;
-  if (summeB <= 13539) summeH = 0;
-  else if (summeB <= 21992) summeH = (summeB - 13539) * 0.2;
-  else if (summeB <= 36458) summeH = (summeB - 21992) * 0.3 + 1690.6;
-  else if (summeB <= 70365) summeH = (summeB - 36458) * 0.4 + 6030.4;
-  else if (summeB <= 104859) summeH = (summeB - 70365) * 0.48 + 19593.2;
-  else if (summeB <= 1000000) summeH = (summeB - 104859) * 0.5 + 36150.32;
-  else summeH = (summeB - 1000000) * 0.55 + 483720.82;
+  let summeH = 0;
+  let untergrenze = 0;
+  for (const [bis, satz, sockel] of w.stufen) {
+    if (summeB <= bis) {
+      summeH = (summeB - untergrenze) * satz + sockel;
+      break;
+    }
+    untergrenze = bis;
+  }
 
   // „SUMME H - FABO Plus Betrag darf nicht negativ sein"
   let steuer = Math.max(0, summeH - e.fabo);
 
   if (e.avabOderAeab) {
-    if (e.kinder === 1) steuer -= 612;
-    else if (e.kinder === 2) steuer -= 828;
-    else if (e.kinder > 2) steuer -= 828 + 273 * (e.kinder - 2);
+    const [einKind, zweiKinder, jeWeiteres] = w.avab;
+    if (e.kinder === 1) steuer -= einKind;
+    else if (e.kinder === 2) steuer -= zweiKinder;
+    else if (e.kinder > 2) steuer -= zweiKinder + jeWeiteres * (e.kinder - 2);
   }
 
   if (e.sozialeStellung < 6) {
+    const [erhoehtBis, erhoeht, normalAb, normal] = w.vab;
     if (e.pendlerpauschale > 0) {
-      if (summeA <= 15069) steuer -= 853;
-      else if (summeA >= 16056) steuer -= 496;
-      else steuer -= ((16056 - summeA) * 357) / 987 + 496;
+      if (summeA <= erhoehtBis) steuer -= erhoeht;
+      else if (summeA >= normalAb) steuer -= normal;
+      else steuer -= ((normalAb - summeA) * (erhoeht - normal)) / (normalAb - erhoehtBis) + normal;
     } else {
-      steuer -= 496;
+      steuer -= normal;
     }
-  } else if (e.erhoehterPab) {
-    if (summeA < 24616) steuer -= 1502;
-    else if (summeA < 31494) steuer -= ((31494 - summeA) * 1502) / 6878;
   } else {
-    if (summeA < 21614) steuer -= 1020;
-    else if (summeA < 31494) steuer -= ((31494 - summeA) * 1020) / 9880;
+    steuer -= pensionistenabsetzbetrag(summeA, e.erhoehterPab ? w.epab : w.pab);
   }
 
   // „nicht kleiner 0 und aliquot (außer Steuer sonstige Bezüge)"
   return Math.max(0, steuer) * faktor + steuerSonstige;
 }
 
+/** {@link jahressteuerNachRechenblatt} für 2026 (Blatt `7002u3 2026`). */
+export function jahressteuerNachRechenblatt2026(e: RechenblattEingaben): number {
+  return jahressteuerNachRechenblatt(2026, e)!;
+}
+
 /** Ergebnis des Rechenblatts für einen Lohnzettel: ob `F7002` oder `F7003` anschlägt. */
 function rechenblatt(k: Kontext): { f7002: boolean; f7003: boolean } | undefined {
-  if (n(k, 'JALZ') !== 2026) return undefined;
   const dauer = tage(k);
   if (dauer === undefined) return undefined;
-  const summeI = jahressteuerNachRechenblatt2026({
+  const summeI = jahressteuerNachRechenblatt(k.jahr, {
     kz220: b(k, 'B220') / 100,
     kz225: b(k, 'B225') / 100,
     kz245: b(k, 'B245') / 100,
@@ -348,32 +450,30 @@ function uhrzeit(wert: string): boolean {
 }
 
 /**
- * Anteil des Lohnzahlungszeitraums am Jahr — als kleinster und größter Wert
- * aller naheliegenden Lesarten von „auf Monate aliquotiert" (siehe Modulkopf).
+ * „X / 12 * (#16 - #15 + 1)" (Stand 12/2026): der Anteil des Jahres nach
+ * Kalendermonaten von Beginn bis Ende, angebrochene voll.
  */
-function anteil(k: Kontext): { min: number; max: number } | undefined {
+function monatsanteil(k: Kontext): number | undefined {
   const jahr = n(k, 'JALZ');
   const von = datum(s(k, 'BELZ'), jahr);
   const bis = datum(s(k, 'ENLZ'), jahr);
   if (von === undefined || bis === undefined || bis < von) return undefined;
-  const dauer = Math.round((bis.getTime() - von.getTime()) / 86_400_000) + 1;
-  const angebrochen = bis.getUTCMonth() - von.getUTCMonth() + 1;
-  let voll = 0;
-  for (let m = von.getUTCMonth(); m <= bis.getUTCMonth(); m++) {
-    const erster = new Date(Date.UTC(jahr, m, 1));
-    const letzter = new Date(Date.UTC(jahr, m + 1, 0));
-    if (von <= erster && bis >= letzter) voll++;
-  }
-  return {
-    min: Math.min(voll / 12, (dauer - 1) / 366),
-    max: Math.max(angebrochen / 12, dauer / 360),
-  };
+  return (bis.getUTCMonth() - von.getUTCMonth() + 1) / 12;
 }
 
-/** Obergrenze in Euro, aliquotiert nach der großzügigsten Lesart, in Cent. */
-function obergrenze(k: Kontext, jahresbetrag: number): number | undefined {
-  const a = anteil(k);
-  return a === undefined ? undefined : euro(jahresbetrag) * a.max;
+/** Jahresbetrag in Euro „auf Monate aliquotiert", in Cent. */
+function aliquot(k: Kontext, jahresbetrag: number): number | undefined {
+  const a = monatsanteil(k);
+  return a === undefined ? undefined : euro(jahresbetrag) * a;
+}
+
+/**
+ * „aliquotiert auf Tage" (`F7006`): kleinster und größter Anteil des Jahres
+ * nach den naheliegenden Lesarten (Tage ohne Endtag durch 366 bis Tage durch 360).
+ */
+function tagesanteil(k: Kontext): { min: number; max: number } | undefined {
+  const dauer = tage(k);
+  return dauer === undefined ? undefined : { min: (dauer - 1) / 366, max: dauer / 360 };
 }
 
 /** Felder 38 bis 70 des Katalogs (Kennzahlen bis KZ 260), die `F3602` beim Storno durch Nullen verlangt. */
@@ -420,8 +520,8 @@ export const VORZEICHEN_KATALOG: Readonly<Record<string, readonly [string, reado
   F6300: ['V245', ['+', '-']],
   F6500: ['VIEL', ['+', '-']],
   F6700: ['VABL', ['+', '-']],
-  // Stand 12/2026 führt das Vorzeichen zu KZ 260 unter `F6700` (Version 09: `F6900`).
-  'F6700/V260': ['V260', ['+', '-']],
+  // Stand 12/2026 führt die Zeile als `6700`; berichtigt auf `F6900` (siehe `pruefkatalog-l16.ts`).
+  F6900: ['V260', ['+', '-']],
   F7100: ['VSOB', ['+', '-']],
   F7300: ['VFB1', ['+', '-']],
   F7700: ['VFB2', ['+', '-']],
@@ -624,7 +724,8 @@ const REGELN: Readonly<Record<string, (k: Kontext) => boolean>> = {
   F3801: (k) => belegt(k, 'B215'),
   F3803: (k) => [6, 7, 8].includes(n(k, 'SOZS')) && belegt(k, 'B215'),
   F3804: (k) => b(k, 'B215') > 0,
-  F3805: (k) => b(k, 'B215') > euro(9300),
+  // Grenze je Erklärungsjahr: 9.600 € für 2024 und 2025, 9.300 € für 2026.
+  F3805: (k) => b(k, 'B215') > euro(jeJahr(k, { 2024: 9600, 2025: 9600, 2026: 9300 })),
   F3806: (k) => b(k, 'B215') !== b(k, 'SB681') + b(k, 'SB682'),
   // „Betrag ist nicht 14,29 % der KZ 210 (Toleranz +/- € 10)"
   F4004: (k) => Math.abs(b(k, 'B220') - b(k, 'B210') * 0.1429) > euro(10),
@@ -639,7 +740,9 @@ const REGELN: Readonly<Record<string, (k: Kontext) => boolean>> = {
   F4405: (k) => belegt(k, 'B225') && !belegt(k, 'BIEB'),
   F4402: (k) => belegt(k, 'B225'),
   F4600: (k) => belegt(k, 'B226') && !belegt(k, 'BIEB'),
-  F4603: (k) => belegt(k, 'B226') && !belegt(k, 'BSTF') && !belegt(k, 'MAGB') && !belegt(k, 'MAPR'),
+  // Stand 12/2026: bis 2024 „#58 = (blank oder 0)", ab 2025 auch #158; die Mitarbeitergewinnbeteiligung
+  // (#152) nennt der Katalog nicht mehr (Version 09: „Feld 58 und Feld 152 und Feld 158").
+  F4603: (k) => belegt(k, 'B226') && !belegt(k, 'BSTF') && (k.jahr === 2024 || !belegt(k, 'MAPR')),
   // „ungleich Feld 42 - Feld 44 - Feld 46 (+/- 1,00 Toleranz)"
   F4800: (k) => Math.abs(b(k, 'B230') - (b(k, 'BIEB') - b(k, 'B225') - b(k, 'B226'))) > 100,
   F5201: (k) => belegt(k, 'BAUS'),
@@ -650,14 +753,17 @@ const REGELN: Readonly<Record<string, (k: Kontext) => boolean>> = {
   F5601: (k) => belegt(k, 'BEFB'),
   F5602: (k) => b(k, 'BEFB') > b(k, 'B210') * 0.02,
   F5801: (k) => belegt(k, 'BSTF'),
+  // Bis 2024 ohne Mitarbeiterprämie in der Summe („(#58 + #152) < #46").
   F5804: (k) =>
-    (belegt(k, 'BSTF') || belegt(k, 'MAGB')) && b(k, 'BSTF') + b(k, 'MAGB') + b(k, 'MAPR') < b(k, 'B226'),
+    (belegt(k, 'BSTF') || belegt(k, 'MAGB')) &&
+    b(k, 'BSTF') + b(k, 'MAGB') + (k.jahr === 2024 ? 0 : b(k, 'MAPR')) < b(k, 'B226'),
   // Ab 01.01.2027 löst auch die Mitarbeiterprämie allein die Prüfung aus.
   'F5804@2027-01-01': (k) =>
     (belegt(k, 'BSTF') || belegt(k, 'MAGB') || belegt(k, 'MAPR')) &&
     b(k, 'BSTF') + b(k, 'MAGB') + b(k, 'MAPR') < b(k, 'B226'),
   F6002: (k) => b(k, 'BSSB') !== b(k, 'B210'),
-  // Summenformel „2026" aus dem Blatt `FC 6201`, Toleranz ± 0,40 €.
+  // Summenformel je Erklärungsjahr (Blatt `6201`), Toleranz ± 0,40 €: 2024 ohne #169 und #1006–#1011,
+  // 2025 ohne #1006–#1011.
   F6201: (k) =>
     Math.abs(
       [
@@ -671,13 +777,11 @@ const REGELN: Readonly<Record<string, (k: Kontext) => boolean>> = {
         'WBKB',
         'MAGB',
         'MAPR',
-        'ZUKB',
-        'BZUKG',
-        'MAKBG',
-        'MABST',
-        'ZUCSG',
-        'GUTSC',
-        'MARAB',
+        ...jeJahr(k, {
+          2024: [],
+          2025: ['ZUKB'],
+          2026: ['ZUKB', 'BZUKG', 'MAKBG', 'MABST', 'ZUCSG', 'GUTSC', 'MARAB'],
+        }),
       ].reduce((summe, f) => summe + b(k, f), 0) - b(k, 'B243'),
     ) > 40,
   // Entwicklungshelfer*innen (Stand 12/2026): „#127 > 0 und #62 != (#36 - #38 - #40 - #48 - #54 -
@@ -761,7 +865,7 @@ const REGELN: Readonly<Record<string, (k: Kontext) => boolean>> = {
   F9173: (k) => b(k, 'WBKB') > b(k, 'B210') * 0.2 + euro(10),
   F9190: (k) => !['', 'J', 'N'].includes(s(k, 'ERVAB')),
   F9191: (k) => !['', 'N'].includes(s(k, 'ERVAB')),
-  F9192: (k) => ja(k, 'ERVAB') && b(k, 'B245') > euro(16056),
+  F9192: (k) => ja(k, 'ERVAB') && b(k, 'B245') > euro(jeJahr(k, { 2024: 15030, 2025: 15782, 2026: 16056 })),
   F9193: (k) => !belegt(k, 'BPEN') && ja(k, 'ERVAB'),
   F9200: (k) => !['', 'J', 'N'].includes(s(k, 'BFABO')),
   F9201: (k) => !['', 'N'].includes(s(k, 'BFABO')),
@@ -830,7 +934,9 @@ const REGELN: Readonly<Record<string, (k: Kontext) => boolean>> = {
   F9630: (k) => !['', 'J', 'N'].includes(s(k, 'PLST')),
   F9631: (k) => !['', 'N'].includes(s(k, 'PLST')),
   F9632: (k) => ja(k, 'PLST') && b(k, 'BIEL') < b(k, 'B210') * 0.2,
-  F9633: (k) => ja(k, 'PLST') && (ja(k, 'AVAB') || ja(k, 'AEAB') || ja(k, 'BFABO') || ja(k, 'EPAB')),
+  // Stand 12/2026: „#165 = "J" und (#31 = "J" oder #125 = "J" oder #142 = "J")" – ohne #34 (AEAB),
+  // den Version 09 noch nannte.
+  F9633: (k) => ja(k, 'PLST') && (ja(k, 'AVAB') || ja(k, 'BFABO') || ja(k, 'EPAB')),
   F9651: (k) => belegt(k, 'KAKL'),
   F9652: (k) => belegt(k, 'KAKL') && n(k, 'JALZ') !== 2025,
   F9671: (k) => b(k, 'ZUKB') > euro(2000) * n(k, 'AKZKB'),
@@ -839,8 +945,9 @@ const REGELN: Readonly<Record<string, (k: Kontext) => boolean>> = {
   F9674: (k) => belegt(k, 'ZUKB') && n(k, 'JALZ') < 2025,
   F9680: (k) => ungueltigOderZukuenftig(k, 'GEBD'),
   F9690: (k) => ungueltigOderZukuenftig(k, 'GEBP'),
+  // Stand 12/2026 ohne #1012 (SBK00, 0 %): Version 09 nannte ihn, aber zu 0 % gehört kein Sachbezug.
   F9705: (k) => {
-    const kfz = ['SBK00', 'SBK15', 'SBK20', 'SBKDW'];
+    const kfz = ['SBK15', 'SBK20', 'SBKDW'];
     return (
       (b(k, 'BSBKFZ') > 0 && kfz.every((f) => !ja(k, f))) ||
       (b(k, 'BSBKFZ') === 0 && kfz.some((f) => ja(k, f)))
@@ -925,50 +1032,47 @@ const REGELN: Readonly<Record<string, (k: Kontext) => boolean>> = {
   ),
 
   // --- Aliquotierte Grenzen (siehe Modulkopf) --------------------------------
-  // „wenn Feld 18>5 und Feld 48 < 4.500,-- aliquotiert auf Monate und Feld 48 > (Feld 36-Feld 40) x 9,5%"
+  // „#18 > 5 und (#48 < (4500 / 12 * (#16 - #15 + 1))) und (#48 > ((#36 - #40) * 9,5%))"
   F4802: (k) => {
-    const a = anteil(k);
+    const grenze = aliquot(k, 4500);
     return (
-      a !== undefined &&
+      grenze !== undefined &&
       n(k, 'SOZS') > 5 &&
-      b(k, 'B230') < euro(4500) * a.min &&
+      b(k, 'B230') < grenze &&
       b(k, 'B230') > (b(k, 'B210') - b(k, 'B220')) * 0.095
     );
   },
-  // „Betrag > 83.160,-- auf Monate aliquotiert"
+  // „#52 > (83160 / 12 * (#16 - #15 + 1))" – 2024: 72.720 €, 2025: 77.400 €.
   F5205: (k) => {
-    const grenze = obergrenze(k, 83160);
+    const grenze = aliquot(k, jeJahr(k, { 2024: 72720, 2025: 77400, 2026: 83160 }));
     return grenze !== undefined && b(k, 'BAUS') > grenze;
   },
-  // „Betrag > 3672 auf Monate aliquotiert + 5,00 Toleranz"
+  // „#54 > (3672 / 12 * (#16 - #15 + 1)) {+ 5,00 Toleranz}"
   F5402: (k) => {
-    const grenze = obergrenze(k, 3672);
+    const grenze = aliquot(k, 3672);
     return grenze !== undefined && b(k, 'BPEN') > grenze + euro(5);
   },
-  // „Wenn Feld 74 > 801 - auf Monate (aliquotiert …) + 6,00 Toleranz"
+  // „#74 > (801 / 12 * (#16 - #15 + 1)) {+ 6,00 Toleranz}"
   F7402: (k) => {
-    const grenze = obergrenze(k, 801);
+    const grenze = aliquot(k, 801);
     return grenze !== undefined && b(k, 'BFB1') > grenze + euro(6);
   },
-  // „wenn Feld 18 < '6' und Feld 82 ungleich "blank" oder 0 oder wenn Feld 82 > 3868,--
-  //  oder wenn Feld 82 > 5.434,-- und Feld 31 ungleich "blank" auf Monate aliquotiert"
+  // „#82 != (blank oder "0") und #18 < 6 oder #82 > 3868 oder (#31 != (blank oder "0") und
+  //  #82 > (5434 / 12 * (#16 - #15 + 1)))" – 3.868 € ohne Aliquotierung.
   F8202: (k) => {
     if (n(k, 'SOZS') < 6 && belegt(k, 'BFB3')) return true;
-    const grenze = obergrenze(k, 3868);
-    const grenzeAvab = obergrenze(k, 5434);
-    return (
-      (grenze !== undefined && b(k, 'BFB3') > grenze) ||
-      (grenzeAvab !== undefined && b(k, 'BFB3') > grenzeAvab && s(k, 'AVAB') !== '')
-    );
+    if (b(k, 'BFB3') > euro(3868)) return true;
+    const grenzeAvab = aliquot(k, 5434);
+    return grenzeAvab !== undefined && !['', '0'].includes(s(k, 'AVAB')) && b(k, 'BFB3') > grenzeAvab;
   },
-  // „Feld 132 > 3000 (Jahresbetrag) auf Monate (aliquotiert …)"
+  // „#132 > (3000 / 12 * (#16 - #15 + 1))"
   F9121: (k) => {
-    const grenze = obergrenze(k, 3000);
+    const grenze = aliquot(k, 3000);
     return grenze !== undefined && b(k, 'BPEND') > grenze;
   },
-  // „Wenn Feld 15 ungleich Feld 16 und Feld 70 ungleich 20% von Wert Feld 36 - [7.300 aliquotiert +/- 10 Toleranz]"
+  // „#15 != #16 und #70 != 20% von (#36 - (7300 {aliquotiert auf Tage})) {+/- 10,00 Toleranz}"
   F7006: (k) => {
-    const a = anteil(k);
+    const a = tagesanteil(k);
     if (a === undefined || s(k, 'BELZ') === s(k, 'ENLZ')) return false;
     const tief = (b(k, 'B210') - euro(7300) * a.max) * 0.2;
     const hoch = (b(k, 'B210') - euro(7300) * a.min) * 0.2;
@@ -1032,8 +1136,9 @@ function ungueltigOderZukuenftig(k: Kontext, name: string): boolean {
   const wert = s(k, name);
   if (wert === '' || /^0+$/.test(wert)) return false;
   const d = datumTtmmjjjj(wert);
-  const dtue = datumJjjjmmtt(s(k, 'DTUE'));
-  return d === undefined || (dtue !== undefined && d > dtue);
+  // „> aktuelles Datum": der Tag des Einlangens, wenn der Aufrufer ihn nennt, sonst DTUE.
+  const bezug = datumJjjjmmtt(k.heute ?? s(k, 'DTUE'));
+  return d === undefined || (bezug !== undefined && d > bezug);
 }
 
 /**
@@ -1172,7 +1277,7 @@ export const L16_OFFEN: Readonly<Record<string, string>> = {
 };
 
 function anwendbar(regel: L16Regel, k: Kontext): boolean {
-  // Eine leere Spalte „Art" (`F9020`): gelesen als „unabhängig von der Lohnzettelart".
+  // Eine leere Spalte „Art" (`F0700`, `F9020`): gelesen als „unabhängig von der Lohnzettelart".
   if (regel.lzArten.length > 0 && !regel.lzArten.includes(k.artl)) return false;
   if (regel.unterbrechung === 'N' && ja(k, 'ANME')) return false;
   return true;
@@ -1201,6 +1306,20 @@ export interface LohnzettelPruefOptionen {
   heute?: Date;
 }
 
+/** Vierstellige Jahreszahl, sonst `undefined`. */
+function vierstellig(wert: string): number | undefined {
+  return /^\d{4}$/.test(wert) ? Number(wert) : undefined;
+}
+
+/** Wirft für ein Erklärungsjahr außerhalb von {@link NACHGERECHNET}. */
+function pruefbaresJahr(jahr: number | undefined, wessen: string): void {
+  if (jahr === undefined || (jahr >= NACHGERECHNET.jahrVon && jahr <= NACHGERECHNET.jahrBis)) return;
+  throw new EldaError(
+    `Für das Erklärungsjahr ${jahr} ${wessen} rechnet das Paket den Prüfkatalog nicht nach; ` +
+      `geprüft werden die Jahre ${NACHGERECHNET.jahrVon} bis ${NACHGERECHNET.jahrBis}.`,
+  );
+}
+
 /** JJJJMMTT als `JJJJ-MM-TT`, wenn es ein Kalendertag ist. */
 function tagAus(jjjjmmtt: string | undefined): string | undefined {
   if (jjjjmmtt === undefined || datumJjjjmmtt(jjjjmmtt) === undefined) return undefined;
@@ -1214,7 +1333,7 @@ function tagAus(jjjjmmtt: string | undefined): string | undefined {
  * @param saetze die Satzfolge aus `lohnzettelSaetze` — ein `I1`, danach die `L1`.
  * @returns alle Befunde; ein leeres Array heißt: keine der nachgerechneten
  *   Regeln schlägt an. Das ist keine Zusage, dass ELDA den Lohnzettel annimmt.
- * @throws EldaError bei einem Erklärungsjahr ab 2027 (siehe Modulkopf).
+ * @throws EldaError bei einem Erklärungsjahr vor 2024 oder ab 2027 (siehe Modulkopf).
  */
 export function pruefeLohnzettel(
   saetze: readonly RohSatz[],
@@ -1233,6 +1352,8 @@ export function pruefeLohnzettel(
   if (info === undefined || info.satzart !== 'I1') {
     throw new EldaError('Die Satzfolge muss mit dem Informationssatz (I1) beginnen.');
   }
+  const jahrInfo = vierstellig((info.werte.JAHR ?? '').trim());
+  pruefbaresJahr(jahrInfo, 'des Informationssatzes');
   const befunde: LohnzettelBefund[] = [];
   saetze.slice(1).forEach((satz, i) => {
     if (satz.satzart !== 'L1') {
@@ -1240,15 +1361,10 @@ export function pruefeLohnzettel(
     }
     const nummer = i + 1;
     const artl = Number.parseInt((satz.werte.ARTL ?? '').trim(), 10);
-    const k: Kontext = { w: satz.werte, info: info.werte, version, artl, heute };
-    const jalz = s(k, 'JALZ');
-    const jahr = /^\d{4}$/.test(jalz) ? Number(jalz) : Number.NaN;
-    if (jahr > NACHGERECHNET.jahrBis) {
-      throw new EldaError(
-        `Lohnzettel ${nummer}: Für das Erklärungsjahr ${jahr} rechnet das Paket den Prüfkatalog noch nicht ` +
-          `nach; geprüft werden Jahre bis ${NACHGERECHNET.jahrBis}.`,
-      );
-    }
+    const jalz = vierstellig((satz.werte.JALZ ?? '').trim());
+    if (jahrInfo === undefined) pruefbaresJahr(jalz, `von Lohnzettel ${nummer}`);
+    const jahr = jahrInfo ?? jalz ?? Number.NaN;
+    const k: Kontext = { w: satz.werte, info: info.werte, version, artl, jahr, heute };
     const wann = { jahr, tag: tagAus(heute) ?? tagAus(s(k, 'DTUE')) };
     if (!LOHNZETTELARTEN.has(artl)) {
       const regel = l16Regel('F1100', wann) ?? L16_PRUEFKATALOG.get('F1100')![0]!;
