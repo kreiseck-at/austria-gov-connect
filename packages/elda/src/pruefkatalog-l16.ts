@@ -57,6 +57,24 @@
  * `N202` nennt Element 1001, Zeile und Text gehören zu 1003. `F9411` hat für das
  * Erklärungsjahr 2026 eine Zeile mit Aktiv = Inaktiv = 2027-01-01, gilt also
  * nie.
+ *
+ * **Wörtlich anders, als Text und Version 09 sie meinen.** Hier stehen die
+ * Bedingungen wörtlich; die Prüfung (`pruefung-e14.ts`) liest sie nach dem
+ * Fehlertext und Version 09:
+ * - `F1101` (ab 2017): „#99 = "99" und #100 = "5314563"" – Text „diese
+ *   Lohnzettelart darf nur von der Bauarbeiter-Urlaubskasse verwendet werden",
+ *   Version 09: Finanzamt ungleich 09 und Steuernummer ungleich 5314563; geprüft
+ *   wie Version 09, Status ohnehin leer.
+ * - `F8602`: „#86 > #85" – Text „Feld ‘Pflegegeld bis’ kleiner ‘Pflegegeld von’",
+ *   Version 09 „< Feld 85"; geprüft „bis < von".
+ * - `F9122`: „#132 = (blank oder "0") und …" – Text „Pendlereuro ohne
+ *   Pendlerpauschale vorhanden"; geprüft: Pendlereuro belegt, Pendlerpauschale nicht.
+ * - `F9410`: „#146 != (blank oder "0") oder #146 != numerisch oder …" – der
+ *   erste Teil träfe jeden Wert; Version 09: „ungleich ('blank' oder numerisch)";
+ *   geprüft: nicht numerisch oder mehr Tage als der Zeitraum.
+ * - Blatt `7010`, Abschnitt „Ab 2022": Die Formel `=B20-((30*B19)*0.2)` ergibt
+ *   KZ 210 − 6 € × Tage; Text, Version 09 und der Abschnitt „Bis 2018" rechnen
+ *   (KZ 210 − 30 € × Tage) × 20 %, so prüft das Paket.
  */
 
 /** Eine Zeile des Katalogs. */

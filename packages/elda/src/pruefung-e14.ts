@@ -61,11 +61,12 @@ import { steuernummerPruefzifferGueltig, vsnrPruefzifferGueltig } from './pruefz
  * `F7010`, dessen „Anzahl der Tage" Beginn und Ende ein- oder ausschließen
  * kann. Ein Befund heißt dort: Die Regel schlägt an, wie immer ELDA zählt.
  *
- * **Bezugsdatum.** Regeln, die vom „laufenden Jahr" oder vom „aktuellen Datum
- * bei ELDA Eingang" sprechen (`F1702`, `F1703`, `F1705`, `F1706`), rechnen hier
- * mit dem Übermittlungsdatum DTUE des Lohnzettels — dem Tag, an dem die Datei
- * an ELDA geht. Ein Geburtsdatum „> aktuelles Datum" (`F9680`, `F9690`) misst
- * sich am Tag aus {@link LohnzettelPruefOptionen.heute}, ohne ihn an DTUE.
+ * **Bezugsdatum.** Regeln, die vom „laufenden Jahr", vom „aktuellen Jahr",
+ * vom „Datum ELDA Eingang" oder vom „aktuellen Datum" sprechen (`F1702`,
+ * `F1705`, `F1706`, `F9680`, `F9690`), rechnen mit dem Tag aus
+ * {@link LohnzettelPruefOptionen.heute}, ohne ihn mit dem Übermittlungsdatum
+ * DTUE. `F1703` nennt das Übermittlungsdatum selbst („#8 + 2 Monate"; ein Tag,
+ * den der Monat nicht hat, wird sein letzter).
  *
  * **Anwendbarkeit.** Angewendet wird je Code die Zeile des Katalogs, deren
  * Spanne „Von"/„Bis" das Erklärungsjahr enthält und deren Spanne
@@ -122,6 +123,8 @@ interface Kontext {
   jahr: number;
   /** Tag des Einlangens bei ELDA als JJJJMMTT, falls der Aufrufer ihn nennt. */
   heute?: string;
+  /** Prüftag als `JJJJ-MM-TT` (aus `heute`, sonst DTUE), falls es einen gibt. */
+  tag?: string;
 }
 
 /** Wert des Erklärungsjahrs 2024, 2025 oder 2026; ohne Erklärungsjahr der von 2026. */
@@ -164,6 +167,36 @@ function datum(ttmm: string, jahr: number): Date | undefined {
   return d.getUTCFullYear() === jahr && d.getUTCMonth() === monat - 1 && d.getUTCDate() === tag
     ? d
     : undefined;
+}
+
+/**
+ * „Prüfung auf gültigen Kalendertag" für ein Feld TTMM: Tag 1 bis 31 und, bei
+ * gültigem Monat, ein Tag dieses Monats im Jahr JALZ (ohne lesbares JALZ im
+ * Erklärungsjahr, ohne beides in einem Schaltjahr). Den Monat prüft `F1501`/`F1601`.
+ */
+function kalendertagFalsch(k: Kontext, name: string): boolean {
+  const wert = s(k, name);
+  const tag = /^\d{2}/.test(wert) ? Number(wert.slice(0, 2)) : Number.NaN;
+  if (!(tag >= 1 && tag <= 31)) return true;
+  const monat = /^\d{4}$/.test(wert) ? Number(wert.slice(2, 4)) : Number.NaN;
+  if (!(monat >= 1 && monat <= 12)) return false;
+  const jahr = vierstellig(s(k, 'JALZ')) ?? (Number.isFinite(k.jahr) ? k.jahr : 2024);
+  return datum(wert, jahr) === undefined;
+}
+
+/**
+ * „laufendes Jahr", „aktuelles Jahr", „Datum ELDA Eingang": der Tag aus
+ * `heute`, ohne ihn das Übermittlungsdatum DTUE.
+ */
+function bezugstag(k: Kontext): Date | undefined {
+  return datumJjjjmmtt(k.heute ?? s(k, 'DTUE'));
+}
+
+/** Datum plus Monate; ein Tag, den der Zielmonat nicht hat, wird sein letzter. */
+function plusMonate(d: Date, monate: number): Date {
+  const erster = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + monate, 1));
+  const letzter = new Date(Date.UTC(erster.getUTCFullYear(), erster.getUTCMonth() + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(erster.getUTCFullYear(), erster.getUTCMonth(), Math.min(d.getUTCDate(), letzter)));
 }
 
 /** JJJJMMTT als Datum. */
@@ -392,6 +425,11 @@ function rechenblatt(k: Kontext): { f7002: boolean; f7003: boolean } | undefined
   const summeG = summeI * 0.25 < 730 ? 730 : summeI * 0.25;
   const differenz = b(k, 'B260') / 100 - summeI;
   return { f7002: differenz < summeF, f7003: differenz > summeG };
+}
+
+/** Leer oder ein Monat 0 bis 12 („ganze Zahl von 00 bis 12"). */
+function monatOderLeer(wert: string): boolean {
+  return wert === '' || (/^\d{1,2}$/.test(wert) && Number(wert) <= 12);
 }
 
 /** Leer oder nur Ziffern („unzulässiger Wert" bei numerischen Feldern). */
@@ -656,48 +694,42 @@ const REGELN: Readonly<Record<string, (k: Kontext) => boolean>> = {
     const stnr = s(k, 'STNRA').padStart(9, '0');
     return stnr.slice(0, 2) !== '09' && stnr.slice(2) !== '5314563';
   },
-  F1500: (k) => {
-    const t = Number(s(k, 'BELZ').slice(0, 2));
-    return !(t >= 1 && t <= 31);
-  },
+  F1500: (k) => kalendertagFalsch(k, 'BELZ'),
   F1501: (k) => {
     const m = Number(s(k, 'BELZ').slice(2, 4));
     return !(m >= 1 && m <= 12);
   },
-  F1600: (k) => {
-    const t = Number(s(k, 'ENLZ').slice(0, 2));
-    return !(t >= 1 && t <= 31);
-  },
+  F1600: (k) => kalendertagFalsch(k, 'ENLZ'),
   F1601: (k) => {
     const m = Number(s(k, 'ENLZ').slice(2, 4));
     return !(m >= 1 && m <= 12);
   },
   // `F1603` („Feld 15 <= Feld 16") führt Stand 12/2026 nicht mehr.
-  F1700: (k) => n(k, 'JALZ') < 2002,
+  // „#17 "Prüfung auf gültiges Jahr" = false oder < 2002": vier Ziffern.
+  F1700: (k) => vierstellig(s(k, 'JALZ')) === undefined || n(k, 'JALZ') < 2002,
   F1702: (k) => {
-    const dtue = datumJjjjmmtt(s(k, 'DTUE'));
-    return dtue !== undefined && n(k, 'JALZ') > dtue.getUTCFullYear();
+    const bezug = bezugstag(k);
+    return bezug !== undefined && n(k, 'JALZ') > bezug.getUTCFullYear();
   },
   // „Datum (Feld 16 u. Feld 17) > Datum (Feld 8) + 2 Monate (Toleranz)"
   F1703: (k) => {
     const dtue = datumJjjjmmtt(s(k, 'DTUE'));
     const ende = datum(s(k, 'ENLZ'), n(k, 'JALZ'));
     if (dtue === undefined || ende === undefined) return false;
-    const grenze = new Date(Date.UTC(dtue.getUTCFullYear(), dtue.getUTCMonth() + 2, dtue.getUTCDate()));
-    return ende > grenze;
+    return ende > plusMonate(dtue, 2);
   },
   F1704: (k) => s(k, 'JALZ') !== (k.info.JAHR ?? '').trim(),
   // „Wenn Feld 17 < Vorjahr - 10"
   F1705: (k) => {
-    const dtue = datumJjjjmmtt(s(k, 'DTUE'));
-    return dtue !== undefined && n(k, 'JALZ') < dtue.getUTCFullYear() - 1 - 10;
+    const bezug = bezugstag(k);
+    return bezug !== undefined && n(k, 'JALZ') < bezug.getUTCFullYear() - 1 - 10;
   },
   // „(Feld 17 < laufendes Jahr) und (aktuelles Datum bei ELDA Eingang > 30.04.) und (Korrekturinidkator ungleich "A")"
   F1706: (k) => {
-    const dtue = datumJjjjmmtt(s(k, 'DTUE'));
-    if (dtue === undefined) return false;
-    const jahr = dtue.getUTCFullYear();
-    return n(k, 'JALZ') < jahr && dtue > new Date(Date.UTC(jahr, 3, 30)) && s(k, 'KORR') !== 'A';
+    const bezug = bezugstag(k);
+    if (bezug === undefined) return false;
+    const jahr = bezug.getUTCFullYear();
+    return n(k, 'JALZ') < jahr && bezug > new Date(Date.UTC(jahr, 3, 30)) && s(k, 'KORR') !== 'A';
   },
   F1800: (k) => !/^[0-8]$/.test(s(k, 'SOZS')),
   F1803: (k) => !/^[0-5]$/.test(s(k, 'SOZS')),
@@ -714,7 +746,11 @@ const REGELN: Readonly<Record<string, (k: Kontext) => boolean>> = {
   F3001: (k) => ja(k, 'VOLL') === ja(k, 'TEIL'),
   F3100: (k) => !['', 'J', 'N'].includes(s(k, 'AVAB')),
   // „‘J’ und Feld 33 gleich ‘blank’" — Feld 33 ist PGBD
-  F3101: (k) => ja(k, 'AVAB') && n(k, 'PGBD') === 0,
+  // „(#31 = "J" und #33 = blank) oder (#31 = "N" und #33 != blank)" – den zweiten Teil gibt es
+  // seit Stand 12/2026. #33 sind Laufnummer (PVLN) und Geburtsdatum (PGBD) des Partners.
+  F3101: (k) =>
+    (ja(k, 'AVAB') && n(k, 'PGBD') === 0) ||
+    (s(k, 'AVAB') === 'N' && (n(k, 'PVLN') !== 0 || n(k, 'PGBD') !== 0)),
   F3102: (k) => ja(k, 'AVAB') && n(k, 'ANZK') < 1,
   F3400: (k) => !['', 'J', 'N'].includes(s(k, 'AEAB')),
   F3401: (k) => ja(k, 'AEAB') && n(k, 'ANZK') < 1,
@@ -827,9 +863,10 @@ const REGELN: Readonly<Record<string, (k: Kontext) => boolean>> = {
   F8001: (k) => belegt(k, 'BAUF'),
   F8002: (k) => b(k, 'BAUF') > euro(500),
   F8201: (k) => belegt(k, 'BFB3'),
-  F8500: (k) => n(k, 'PVON') > 12,
+  // „#85 != (blank oder ganze Zahl von 00 bis 12)"
+  F8500: (k) => !monatOderLeer(s(k, 'PVON')),
   F8501: (k) => n(k, 'PVON') !== 0 && (!belegt(k, 'BPFG') || n(k, 'PBIS') === 0),
-  F8600: (k) => n(k, 'PBIS') > 12,
+  F8600: (k) => !monatOderLeer(s(k, 'PBIS')),
   F8601: (k) => n(k, 'PBIS') !== 0 && (!belegt(k, 'BPFG') || n(k, 'PVON') === 0),
   F8602: (k) => n(k, 'PBIS') < n(k, 'PVON'),
   F8801: (k) => belegt(k, 'BPFG'),
@@ -850,7 +887,8 @@ const REGELN: Readonly<Record<string, (k: Kontext) => boolean>> = {
   F9051: (k) => ja(k, 'EPAB') && ja(k, 'AVAB'),
   F9052: (k) => ja(k, 'EPAB') && n(k, 'PGBD') === 0,
   F9071: (k) => belegt(k, 'ENTW'),
-  F9072: (k) => b(k, 'ENTW') > 0 && n(k, 'SOZS') > 5,
+  // „#127 != (blank oder "0") und #18 > 5" (Version 09: „Feld 127 > 0")
+  F9072: (k) => belegt(k, 'ENTW') && n(k, 'SOZS') > 5,
   F9073: (k) => b(k, 'ENTW') > 0 && belegt(k, 'B245'),
   F9092: (k) => belegt(k, 'PREI'),
   F9093: (k) => b(k, 'PREI') > euro(8640),
@@ -860,7 +898,7 @@ const REGELN: Readonly<Record<string, (k: Kontext) => boolean>> = {
   F9122: (k) => belegt(k, 'BPEND') && !belegt(k, 'BPEN') && !belegt(k, 'KOUN'),
   F9123: (k) => belegt(k, 'BPEND'),
   F9130: (k) => n(k, 'UEBMO') > 12,
-  F9161: (k) => s(k, 'KORR') !== 'S' && s(k, 'LDKZA') === '',
+  F9161: (k) => s(k, 'KORR') !== 'S' && /^0*$/.test(s(k, 'LDKZA')),
   F9172: (k) => b(k, 'WBKB') > euro(10000) + euro(10),
   F9173: (k) => b(k, 'WBKB') > b(k, 'B210') * 0.2 + euro(10),
   F9190: (k) => !['', 'J', 'N'].includes(s(k, 'ERVAB')),
@@ -886,7 +924,9 @@ const REGELN: Readonly<Record<string, (k: Kontext) => boolean>> = {
     }
     return b(k, 'FABO') > hoechst;
   },
+  // „#146 != numerisch oder #146 > ((#16 + 1 Tag) - #15)"; zum ersten Teil siehe `pruefkatalog-l16.ts`.
   F9410: (k) => {
+    if (!numerisch(k, 'HOTA')) return true;
     const dauer = tage(k);
     return dauer !== undefined && n(k, 'HOTA') > dauer;
   },
@@ -915,6 +955,7 @@ const REGELN: Readonly<Record<string, (k: Kontext) => boolean>> = {
   F9574: (k) => b(k, 'MAPR') > b(k, 'B210'),
   // Nur noch für 2025 (Stand 12/2026); für 2026 gilt F9576 mit 500 €.
   F9575: (k) => b(k, 'MAPR') > euro(1000) && n(k, 'JALZ') > 2024,
+  'F9575@2027-01-01': (k) => b(k, 'MAPR') > euro(1000) && n(k, 'JALZ') === 2025,
   F9576: (k) => b(k, 'MAPR') > euro(500) && n(k, 'JALZ') === 2026,
   F9581: (k) => n(k, 'STUM') !== 0,
   // Prozentfelder: „Erste zwei Stellen Vorkommastellen, letzte zwei Stellen sind Nachkommastellen"
@@ -945,6 +986,9 @@ const REGELN: Readonly<Record<string, (k: Kontext) => boolean>> = {
   F9674: (k) => belegt(k, 'ZUKB') && n(k, 'JALZ') < 2025,
   F9680: (k) => ungueltigOderZukuenftig(k, 'GEBD'),
   F9690: (k) => ungueltigOderZukuenftig(k, 'GEBP'),
+  // Bis 31.01.2026 nur „Prüfung auf gültiges Datum".
+  'F9680@2024-08-01': (k) => ungueltigOderZukuenftig(k, 'GEBD', false),
+  'F9690@2024-08-01': (k) => ungueltigOderZukuenftig(k, 'GEBP', false),
   // Stand 12/2026 ohne #1012 (SBK00, 0 %): Version 09 nannte ihn, aber zu 0 % gehört kein Sachbezug.
   F9705: (k) => {
     const kfz = ['SBK15', 'SBK20', 'SBKDW'];
@@ -1089,10 +1133,11 @@ const REGELN: Readonly<Record<string, (k: Kontext) => boolean>> = {
     const hoch = (b(k, 'B210') - euro(30) * ohne) * 0.2;
     return b(k, 'B260') < tief - euro(10) || b(k, 'B260') > hoch + euro(10);
   },
-  // „Wenn Fehlercode F7002 (F7003) anschlägt und Feld 153 = 'J'" — Feld 153 ist FLABZ.
-  // Gemeldet werden beide Codes; ob ELDA dann nur F7011/F7012 ausgibt, sagt der Katalog nicht.
-  F7011: (k) => ja(k, 'FLABZ') && rechenblatt(k)?.f7002 === true,
-  F7012: (k) => ja(k, 'FLABZ') && rechenblatt(k)?.f7003 === true,
+  // „#153 = "J" und Fehlercode 7002 (7003) = true" – Feld 153 ist FLABZ. Der Fehlercode gilt nur,
+  // wo seine Zeile gilt (Lohnzettelarten 1, 18, 24). Gemeldet werden beide Codes; ob ELDA dann nur
+  // F7011/F7012 ausgibt, sagt der Katalog nicht.
+  F7011: (k) => ja(k, 'FLABZ') && giltFuer('F7002', k) && rechenblatt(k)?.f7002 === true,
+  F7012: (k) => ja(k, 'FLABZ') && giltFuer('F7003', k) && rechenblatt(k)?.f7003 === true,
 
   // --- Sterbedatum (Katalog 98 = RESE_99) ------------------------------------
   // Leer oder nur Nullen: nichts gemeldet. Gelesen wird: falsches Format → F9802,
@@ -1132,13 +1177,14 @@ function kinder(k: Kontext): number[] {
   return nummern;
 }
 
-function ungueltigOderZukuenftig(k: Kontext, name: string): boolean {
+function ungueltigOderZukuenftig(k: Kontext, name: string, zukunft = true): boolean {
   const wert = s(k, name);
   if (wert === '' || /^0+$/.test(wert)) return false;
   const d = datumTtmmjjjj(wert);
+  if (d === undefined) return true;
   // „> aktuelles Datum": der Tag des Einlangens, wenn der Aufrufer ihn nennt, sonst DTUE.
-  const bezug = datumJjjjmmtt(k.heute ?? s(k, 'DTUE'));
-  return d === undefined || (bezug !== undefined && d > bezug);
+  const bezug = bezugstag(k);
+  return zukunft && bezug !== undefined && d > bezug;
 }
 
 /**
@@ -1276,6 +1322,11 @@ export const L16_OFFEN: Readonly<Record<string, string>> = {
     '– was „größer 12" bei einem Kfz-Kennzeichen heißt, sagt der Katalog nicht.',
 };
 
+/** Ob für den Lohnzettel eine Zeile des Codes gilt (Jahr, Prüftag, Art, Unterbrechung). */
+function giltFuer(code: string, k: Kontext): boolean {
+  return l16Zeilen(code, { jahr: k.jahr, tag: k.tag }).some((r) => anwendbar(r, k));
+}
+
 function anwendbar(regel: L16Regel, k: Kontext): boolean {
   // Eine leere Spalte „Art" (`F0700`, `F9020`): gelesen als „unabhängig von der Lohnzettelart".
   if (regel.lzArten.length > 0 && !regel.lzArten.includes(k.artl)) return false;
@@ -1333,7 +1384,11 @@ function tagAus(jjjjmmtt: string | undefined): string | undefined {
  * @param saetze die Satzfolge aus `lohnzettelSaetze` — ein `I1`, danach die `L1`.
  * @returns alle Befunde; ein leeres Array heißt: keine der nachgerechneten
  *   Regeln schlägt an. Das ist keine Zusage, dass ELDA den Lohnzettel annimmt.
- * @throws EldaError bei einem Erklärungsjahr vor 2024 oder ab 2027 (siehe Modulkopf).
+ * @throws EldaError bei einem Erklärungsjahr vor 2024 oder ab 2027 (siehe Modulkopf), bei
+ *   einer Version außer 28 und 29, wenn der erste Satz kein Informationssatz (I1) oder ein
+ *   späterer kein Lohnzettel (L1) ist, und bei einem ungültigen `heute`. Ohne lesbares Jahr
+ *   (weder im Informationssatz noch im JALZ) wirft sie nicht: Dann meldet sie `F1700`, das
+ *   sperrt, und prüft nur, was vom Jahr nicht abhängt.
  */
 export function pruefeLohnzettel(
   saetze: readonly RohSatz[],
@@ -1345,6 +1400,9 @@ export function pruefeLohnzettel(
   }
   let heute: string | undefined;
   if (optionen.heute !== undefined) {
+    if (!(optionen.heute instanceof Date) || Number.isNaN(optionen.heute.getTime())) {
+      throw new EldaError('`heute` ist kein gültiger Zeitpunkt.');
+    }
     const t = wanduhrzeit(optionen.heute, ZEITZONE_STANDARD);
     heute = `${t.jahr}${t.monat}${t.tag}`;
   }
@@ -1364,8 +1422,9 @@ export function pruefeLohnzettel(
     const jalz = vierstellig((satz.werte.JALZ ?? '').trim());
     if (jahrInfo === undefined) pruefbaresJahr(jalz, `von Lohnzettel ${nummer}`);
     const jahr = jahrInfo ?? jalz ?? Number.NaN;
-    const k: Kontext = { w: satz.werte, info: info.werte, version, artl, jahr, heute };
-    const wann = { jahr, tag: tagAus(heute) ?? tagAus(s(k, 'DTUE')) };
+    const tag = tagAus(heute) ?? tagAus((satz.werte.DTUE ?? '').trim());
+    const k: Kontext = { w: satz.werte, info: info.werte, version, artl, jahr, heute, tag };
+    const wann = { jahr, tag };
     if (!LOHNZETTELARTEN.has(artl)) {
       const regel = l16Regel('F1100', wann) ?? L16_PRUEFKATALOG.get('F1100')![0]!;
       befunde.push(befund(regel, 'F1100', nummer));

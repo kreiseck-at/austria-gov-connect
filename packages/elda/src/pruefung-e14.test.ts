@@ -595,8 +595,8 @@ test('Stand 12/2026 für 2026: F9633 ohne Alleinerzieher, F9705 ohne Sachbezug 0
   assert.ok(!roh({ SBK00: 'J' }).includes('F9705'));
   assert.ok(roh({ SBK00: 'J', BSBKFZ: '0000100000' }).includes('F9705'));
   assert.ok(!roh({ SBK15: 'J', BSBKFZ: '0000100000' }).includes('F9705'));
-  assert.ok(!roh({ STNRA: '051234567' }).includes('F9901'));
-  assert.ok(roh({ STNRA: '021234567' }).includes('F9901'));
+  assert.ok(!roh({ STNRA: '051234565' }).includes('F9901'));
+  assert.ok(roh({ STNRA: '021234562' }).includes('F9901'));
 });
 
 test('Erklärungsjahr aus dem Informationssatz: ein vertipptes JALZ bricht die Prüfung nicht ab', () => {
@@ -646,4 +646,96 @@ test('Ohne gültigen Prüftag kommen außer Kraft gesetzte Zeilen nicht zurück'
     (b) => b.code,
   );
   for (const alt of ['KA11', 'KA21']) assert.ok(!c.includes(alt), c.join());
+});
+
+// --- Zweite Durchsicht: Bedingungen wörtlich nach Stand 12/2026 ----------------
+
+const c = (aenderung: Record<string, string>, optionen: LohnzettelPruefOptionen = {}) =>
+  befundeRoh(aenderung, optionen).map((b) => b.code);
+
+test('F3101: Alleinverdiener „N" mit Partnerdaten (seit Stand 12/2026)', () => {
+  assert.ok(c({ AVAB: 'N', PVLN: '1237', PGBD: '010180' }).includes('F3101'));
+  assert.ok(!c({ AVAB: 'N', PVLN: '', PGBD: '' }).includes('F3101'));
+  assert.ok(c({ AVAB: 'J', PVLN: '', PGBD: '' }).includes('F3101'));
+  assert.ok(!c({ AVAB: 'J', PVLN: '1237', PGBD: '010180' }).includes('F3101'));
+});
+
+test('F1500/F1600: gültiger Kalendertag im Jahr des Lohnzettels', () => {
+  assert.ok(c({ BELZ: '3002' }).includes('F1500'));
+  assert.ok(c({ ENLZ: '3104' }).includes('F1600'));
+  assert.ok(c({ ENLZ: '2902' }).includes('F1600'), '2026 ist kein Schaltjahr');
+  assert.ok(!befundeJahr(2024, { BELZ: '0101', ENLZ: '2902' }).some((b) => b.code === 'F1600'));
+  assert.ok(c({ BELZ: '3201' }).includes('F1500'));
+  // Ein unmöglicher Monat ist F1501, nicht zusätzlich F1500.
+  const monat = c({ BELZ: '0113' });
+  assert.ok(monat.includes('F1501') && !monat.includes('F1500'), monat.join());
+});
+
+test('Zahlfelder: nicht numerische Werte sind Befunde (F1700, F8500, F8600, F9410)', () => {
+  const jahr = c({ JALZ: 'ABCD' });
+  assert.ok(jahr.includes('F1700') && jahr.includes('F1704'), jahr.join());
+  assert.ok(c({ JALZ: '2O26' }).includes('F1700'));
+  assert.ok(c({ HOTA: 'AB' }).includes('F9410'));
+  assert.ok(c({ HOTA: '1A' }).includes('F9410'));
+  assert.ok(!c({ HOTA: '100' }).includes('F9410'));
+  assert.ok(c({ PBIS: 'AB' }).includes('F8600'));
+  assert.ok(c({ PVON: '1A' }).includes('F8500'));
+  assert.ok(c({ PVON: '13' }).includes('F8500'));
+  assert.ok(!c({ PVON: '05', PBIS: '12', BPFG: '0000100000' }).some((x) => x === 'F8500' || x === 'F8600'));
+});
+
+test('Ohne lesbares Jahr: F1700 sperrt, kein Wurf', () => {
+  const [info, l1] = lohnzettelSaetze(UEBERMITTLUNG_2026, BESTAND_OPT.erstellt);
+  const codesOhneJahr = pruefeLohnzettel(
+    [
+      { ...info!, werte: { ...info!.werte, JAHR: '' } },
+      { ...l1!, werte: { ...l1!.werte, JALZ: 'ABCD' } },
+    ],
+    '28',
+  ).map((b) => b.code);
+  assert.ok(codesOhneJahr.includes('F1700'), codesOhneJahr.join());
+});
+
+test('F9072 bei jedem Betrag außer 0, F9161 auch bei „0"', () => {
+  assert.ok(c({ ARTL: '02', SOZS: '6', VENT: '-', ENTW: '0000010000' }).includes('F9072'));
+  assert.ok(c({ ARTL: '02', SOZS: '6', ENTW: '0000010000' }).includes('F9072'));
+  assert.ok(!c({ ARTL: '02', SOZS: '6' }).includes('F9072'));
+  assert.ok(c({ ARTL: '24', LDKZA: '0' }).includes('F9161'));
+  assert.ok(!c({ ARTL: '24', LDKZA: 'D' }).includes('F9161'));
+});
+
+test('F7011/F7012 nur, wo F7002/F7003 gelten (Lohnzettelarten 1, 18, 24)', () => {
+  const art2 = c({ ARTL: '02', FLABZ: 'J', B260: '0000000000', BIEL: '0000000000' });
+  assert.ok(!art2.includes('F7011') && !art2.includes('F7002'), art2.join());
+});
+
+test('Bezugstag: „laufendes Jahr" und „Datum ELDA Eingang" aus heute, sonst DTUE', () => {
+  const mai = { heute: new Date('2027-05-02T10:00:00+02:00') };
+  assert.ok(c({ DTUE: '20270429' }, mai).includes('F1706'));
+  assert.ok(!c({ DTUE: '20270429' }).includes('F1706'));
+  assert.ok(!c({ DTUE: '20270429', KORR: 'A' }, mai).includes('F1706'));
+});
+
+test('F1703: Übermittlungsdatum + 2 Monate endet am Monatsletzten', () => {
+  // 31.12.2026 + 2 Monate = 28.02.2027; ein Lohnzettel bis 01.03.2027 liegt danach.
+  assert.ok(c({ JALZ: '2027', BELZ: '0101', ENLZ: '0103', DTUE: '20261231' }).includes('F1703'));
+  assert.ok(!c({ JALZ: '2027', BELZ: '0101', ENLZ: '2802', DTUE: '20261231' }).includes('F1703'));
+});
+
+test('F9680/F9690 vor dem 01.02.2026 nur „gültiges Datum", danach auch „in Zukunft"', () => {
+  const jaenner = { heute: new Date('2026-01-15T10:00:00+01:00') };
+  assert.ok(!c({ GEBD: '01022026' }, jaenner).includes('F9680'));
+  assert.ok(c({ GEBD: '30022000' }, jaenner).includes('F9680'));
+  assert.ok(c({ GEBD: '01032026' }, { heute: new Date('2026-02-15T10:00:00+01:00') }).includes('F9680'));
+});
+
+test('F9575 ab 01.01.2027: „#17 = 2025"', () => {
+  const mapr = { MAPR: '0000150000' };
+  assert.ok(befundeJahr(2025, mapr, FEBRUAR).some((b) => b.code === 'F9575'));
+  assert.ok(!befundeJahr(2025, { ...mapr, JALZ: '2026' }, FEBRUAR).some((b) => b.code === 'F9575'));
+  assert.ok(befundeJahr(2025, { ...mapr, JALZ: '2026' }, DEZEMBER).some((b) => b.code === 'F9575'));
+});
+
+test('Ein ungültiges „heute" wirft eine EldaError', () => {
+  assert.throws(() => befundeRoh({}, { heute: new Date('x') }), /kein gültiger Zeitpunkt/);
 });

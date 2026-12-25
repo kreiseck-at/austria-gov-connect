@@ -1668,7 +1668,8 @@ Mitarbeiterprämie 2026 über 500 € wird angemerkt (`F9576`), und `F5804` prü
 auch eine Mitarbeiterprämie allein.
 
 Erklärungsjahr ist das Jahr des Informationssatzes. Von den **337 Codes** mit
-einer Zeile, die für 2024 bis 2026 gelten kann, rechnet das Paket **335** nach;
+einer Zeile, die für ein Erklärungsjahr 2024 bis 2026 an einem Prüftag ab
+01.01.2026 gelten kann, rechnet das Paket **335** nach;
 die zwei übrigen stehen mit Begründung in `L16_OFFEN`. (`L16_GEPRUEFT` listet
 alle Codes mit Regel, auch solche, die nur für frühere Jahre gelten.) Wo der
 Katalog je Jahr andere Grenzen oder Summen führt (`F3805`, `F4603`, `F5205`,
@@ -1676,8 +1677,9 @@ Katalog je Jahr andere Grenzen oder Summen führt (`F3805`, `F4603`, `F5205`,
 Regel mit denen des Jahres. Erklärungsjahre vor 2024 und ab 2027 prüft
 `pruefeLohnzettel` nicht: Ab 2027 ändert der Katalog Bedingungen (`F6201` mit
 dem Aktivitätsfreibetrag, `KA62` mit 25 %, 75 % und variablem Familienbonus
-Plus), die das Paket noch nicht kennt; es wirft statt falsch zu prüfen.
-Darunter:
+Plus), die das Paket noch nicht kennt; es wirft statt falsch zu prüfen. Ohne
+lesbares Jahr (weder im Informationssatz noch im JALZ) meldet es `F1700`, das
+sperrt, und prüft nur, was vom Jahr nicht abhängt. Darunter:
 
 - die Format-, Vorzeichen- und Wertregeln auf dem rohen Satz („Unzulässiges
   Vorzeichen", „unzulässiger Wert", Datum, Uhrzeit, `TTMM`) — der Bau stellt
@@ -1742,26 +1744,46 @@ heißt, die Regel schlägt an, wie immer ELDA zählt.
 **Stand 12/2026 gegenüber Version 09.** Wo beide auseinandergehen, folgt das
 Paket Stand 12/2026. Für Lohnzettel 2026 ändert das:
 
-- Bedingungen: `F4603` ohne Mitarbeitergewinnbeteiligung, `F9633` ohne
-  Alleinerzieher (#34), `F9705` ohne Sachbezug 0 % (`SBK00`), `F9901` mit
-  Finanzamt 05, die Aliquotierung (oben), `F4400` und `F6202` jetzt eindeutig;
-  ab 01.01.2027 `F5804` auch bei einer Mitarbeiterprämie allein, `F9573` auch
-  für Jahre nach 2026.
+- Bedingungen: `F3101` auch bei Alleinverdiener „N" mit Partnerdaten, `F4603`
+  ohne Mitarbeitergewinnbeteiligung, `F9072` bei jedem Betrag außer 0 (bisher
+  nur über 0), `F9161` auch bei „0", `F9633` ohne Alleinerzieher (#34), `F9705`
+  ohne Sachbezug 0 % (`SBK00`), `F9901` mit Finanzamt 05, die Aliquotierung
+  (oben), `F4400` und `F6202` jetzt eindeutig; ab 01.02.2026 `F9680`/`F9690`
+  auch bei einem Geburtsdatum in der Zukunft; ab 01.01.2027 `F5804` auch bei
+  einer Mitarbeiterprämie allein, `F9573` auch für Jahre nach 2026, `F9575` nur
+  bei JALZ 2025.
 - Fehlerstatus: `F5403`, `F6202` und `F7009` `P` statt `N`; `F3001` `P` statt
   `P (I)`; `F7012` `G(H)` statt `G (P)`; `F1101`, `F1200` und `F9020` ohne
   Status (`''`); ab 01.01.2027 `F0800` `N` statt `P`. Die Schreibweise folgt dem
   Katalog (`P(I)`, `P(H)`, `P(F)`, `I(F)` statt `P (I)` usw.).
+- Indikation: `F2801`, `F3001` und `F9230` `N` statt `J`; `F1101`, `F1125`,
+  `F1200`, `F9020`, `F9060` und `F9080` ohne (`''` statt `N`); Schreibweise
+  `J,F` statt `J, F`.
 - Unterbrechung: `J` bei `F0900`, `F2891`, `F5404`, `F9031`, `F9560`, `F9583`
   und `F9620`, die Version 09 ohne Angabe führte; `F9020` ohne Unterbrechung
   und ohne Lohnzettelart.
 - Lohnzettelarten: `F2900`, `F3000` und `F3001` für alle Arten, `F5201` auch
   für Art 16, `F6601` nicht mehr für Art 8, `F9633` für Art 1 und 8 (Version 09:
   1 und 18); ab 01.01.2027 `F6802` eingeschränkt und `F9220` für alle.
-- Neu: `F4900`, `F5004`, `F9434`, `F9576`, `F9746`, `F9786`, `N200` bis
-  `N213` (`N214` bis `N216` erst für spätere Jahre). Weg: `F1603`; `F0200` und
-  `F0700` ab 01.01.2027; `F9575` gilt nur noch für 2025; `KA10`, `KA11`,
-  `KA12`, `KA15` und `KA21` seit 01.11.2022; weitere Codes nur für Jahre vor
-  2024 (`F9071`, `F9180`, `F9550` …).
+- Neu: `F4900` und `F5004`; ab 01.01.2027 `F9434`, `F9576`, `F9746`,
+  `F9786` und `N200` bis `N213` (`N214` bis `N216` erst für spätere Jahre).
+  Weg: `F1603`; `F0200` und `F0700` ab 01.01.2027; `F9575` gilt nur noch für
+  2025; `KA10`, `KA11`, `KA12`, `KA15` und `KA21` seit 01.11.2022; weitere
+  Codes, die vor 2026 außer Kraft traten (`F9071`, `F9073`, `F9092`, `F9094`
+  seit 31.12.2020) oder nur für Jahre vor 2024 gelten (`F9180`, `F9550` …).
+
+**Genauer seit 0.23.0**, unabhängig vom Katalogstand: `F1500`/`F1600` prüfen
+den Kalendertag im Monat und Jahr (30.02. und 29.02.2026 sind Befunde, bisher
+nur Tage über 31); `F1700`, `F8500`, `F8600` und `F9410` melden auch Werte,
+die keine Zahl sind (bisher las `parseInt` aus „2O26" eine 2 und aus „AB"
+nichts); `F7011`/`F7012` kommen nur bei Lohnzettelarten, für die
+`F7002`/`F7003` gelten (1, 18, 24); `F1703` rechnet „+ 2 Monate" vom 31.12.
+bis zum 28.02. (bisher 03.03.).
+
+**Wörtlich anders gemeint.** Bei `F1101`, `F8602`, `F9122`, `F9410` und im
+Blatt `7010` („Ab 2022") steht im Katalog eine Bedingung, die dem Fehlertext,
+Version 09 und den übrigen Abschnitten widerspricht. Das Paket prüft nach Text
+und Version 09; die Einzelheiten stehen im Kopf von `pruefkatalog-l16.ts`.
 
 **Lesarten, die im Code begründet sind:** Das Sterbedatum (Katalog Feld 98)
 und die Aushilfskräfte (Feld 139/140) führt die Feldtabelle der Version 28 nur
@@ -1776,11 +1798,14 @@ keine Art – gelesen als „für jede Lohnzettelart".
 **Tag des Einlangens.** „Zukünftig" (`F0800` Übermittlungsdatum, `F9801`
 Sterbedatum) misst sich am Tag, an dem die Datei bei ELDA einlangt. Den kennt
 nur der Aufrufer: `pruefeLohnzettel(saetze, '28', { heute: new Date() })`.
-Ohne `heute` entfallen diese zwei Prüfungen, und die Katalogzeilen wählt das
-Übermittlungsdatum `DTUE`; ein Geburtsdatum in der Zukunft (`F9680`, `F9690`)
-misst sich dann an `DTUE`. Das kann eine Prüfung verschieben: `F6201` gilt für
+Ohne `heute` entfällt bei diesen zwei Regeln der Teil „in der Zukunft" (ein
+ungültiges Datum meldet `F0800` trotzdem), und die Katalogzeilen wählt das
+Übermittlungsdatum `DTUE`. Das kann eine Prüfung verschieben: `F6201` gilt für
 2025 und 2026 erst ab dem Prüftag 02.06.2026, ohne `heute` also nur bei einem
-Übermittlungsdatum ab dann. Regeln zum „laufenden Jahr" rechnen immer mit `DTUE`.
+Übermittlungsdatum ab dann. Auch Regeln zum „laufenden Jahr", zum „aktuellen
+Jahr", zum „Datum ELDA Eingang" und zum „aktuellen Datum" (`F1702`, `F1705`,
+`F1706`, `F9680`, `F9690`) rechnen mit `heute`, ohne ihn mit `DTUE`; `F1703`
+nennt `DTUE` selbst.
 
 **Offen** (`L16_OFFEN`) — Fragen an ELDA bzw. Fälle für den Kundentest:
 
