@@ -1621,10 +1621,19 @@ Was der Bau selbst setzt:
 
 **Zwei Versionen.** Version 28 (42. Ergänzung) gilt fachlich für Zeiträume ab
 2024, Version 29 (43. Ergänzung) für Zeiträume ab 2027, zwingend ab
-01.03.2027. Lohnzettel 2026 sind also Version 28. Version 29 lässt bei
-`VIEL`, `VABL` und `V260` auch „-" zu, bringt Felder für Sachbezug Kfz 0,375 %,
-Telearbeitsvereinbarung und Aktivitätsfreibetrag (§ 105a) und teilt den
-Familienbonus Plus im Kinderblock in 100/50/25/75 % und variabel.
+01.03.2027. Version 29 lässt bei `VIEL`, `VABL` und `V260` auch „-" zu, bringt
+Felder für Sachbezug Kfz 0,375 %, Telearbeitsvereinbarung und
+Aktivitätsfreibetrag (§ 105a) und teilt den Familienbonus Plus im Kinderblock in
+100/50/25/75 % und variabel.
+
+Welche Version eine Übermittlung trägt, richtet sich nach ihrem Tag: Es gelten
+„jeweils die aktuellen Datensatzformate", die alten nur während einer
+Übergangsfrist (B.3). Ein Lohnzettel 2026, der ab dem 01.03.2027 übermittelt,
+berichtigt oder storniert wird, geht deshalb in Version 29. Seit 0.23.0 baut
+das Paket Version 29 für jedes Jahr ab 2024; für Jahre vor 2027 bleiben die
+Felder leer, die es erst ab 2027 gibt (`NUR_AB_2027`: `SBK37`, `TALV`, `AKFB`,
+`AKFH`, `AKFK` und im Kinderblock der Familienbonus Plus zu 25 %, 75 % und
+variabel), sonst wirft der Bau.
 
 **Feldnamen** sind die der Feldtabelle. Wo das Dokument einen Namen mehrfach
 vergibt, steht die Feldnummer dahinter: `REFN` ist Feld 11 (Referenznummer
@@ -1644,10 +1653,25 @@ anders als die Feldtabelle (`PGDB`, `BVSV`, `HTOA` …); maßgeblich ist hier di
 Feldnummer.
 
 **Prüfkatalog.** `pruefeLohnzettel` rechnet die Regeln des Prüfkatalogs L16
-(Finanzministerium, Version 09 vom 17.02.2026, „für Lohnzettel mit Zeitraum ab
-1.1.2026", elda.at) nach — derzeit **327 von 333 Codes**, aufgelistet in
-`L16_GEPRUEFT`; die übrigen sechs stehen samt Begründung in `L16_OFFEN`.
-Darunter:
+nach (Finanzministerium, „L16 Prüfkatalog und Struktur", Stand 12/2026,
+Version 004 vom 01.12.2026, elda.at). Seit 0.23.0 bildet `pruefkatalog-l16.ts`
+den Katalog vollständig ab: **532 Zeilen zu 376 Codes**, je Zeile mit dem
+Element des DM-Org, den Erklärungsjahren (Spalten „Von"/„Bis") und den Tagen,
+an denen ELDA sie anwendet („Aktiv"/„Inaktiv", gelesen als erster Tag ohne
+die Zeile). Angewendet wird je Code die Zeile, die zum Erklärungsjahr (`JALZ`)
+und zum Prüftag passt; Prüftag ist der Tag aus `heute`, sonst das
+Übermittlungsdatum `DTUE`. So prüft das Paket einen Lohnzettel 2026 im
+Dezember 2026 anders als im Februar 2027, wie ELDA: Ab 01.01.2027 sperrt etwa
+ein unzulässiges Übermittlungsdatum (`F0800` N statt P), die
+Mitarbeiterprämie 2026 über 500 € wird angemerkt (`F9576`), und `F5804` prüft
+auch eine Mitarbeiterprämie allein.
+
+Nachgerechnet werden alle Codes, die für die Jahre 2024 bis 2026 gelten können
+(**351 Codes**, `L16_GEPRUEFT`), bis auf zwei mit Begründung in `L16_OFFEN`.
+Erklärungsjahre ab 2027 prüft `pruefeLohnzettel` noch nicht: Dort ändert der
+Katalog Bedingungen (`F6201` mit dem Aktivitätsfreibetrag, `KA62` mit 25 %,
+75 % und variablem Familienbonus Plus), die das Paket noch nicht kennt; es wirft
+statt falsch zu prüfen. Darunter:
 
 - die Format-, Vorzeichen- und Wertregeln auf dem rohen Satz („Unzulässiges
   Vorzeichen", „unzulässiger Wert", Datum, Uhrzeit, `TTMM`) — der Bau stellt
@@ -1664,7 +1688,8 @@ Darunter:
 - die Summenregeln (`F4800` KZ 230, `F6201` KZ 243, `F6401` KZ 245, `F7004`
   KZ 260), die Einschränkungen je Lohnzettelart, Höchstbeträge, die
   Kinderblöcke (`KA…` für Kind 1, `KB…` für Kind 2 usw.);
-- das Rechenblatt `FC 7002, 7003 für KJ 2026`, das die Lohnsteuer gegen eine
+- das Rechenblatt `7002u3 2026` (in Version 09 `FC 7002, 7003 für KJ 2026`,
+  inhaltlich gleich), das die Lohnsteuer gegen eine
   „Jahressteuer nach Tarif" hält (`jahressteuerNachRechenblatt2026`, getestet
   mit dem Beispiel des Blatts), samt `F7011`/`F7012` beim freiwilligen
   Lohnsteuerabzug ausländischer Arbeitgeber (gemeldet zusätzlich zu
@@ -1673,13 +1698,21 @@ Darunter:
 
 | Befundfeld | Inhalt |
 | ---------- | ------ |
-| `code` | Fehlercode des Katalogs; ELDA meldet ihn vierstellig ohne `F` |
-| `status`, `indikation` | Fehlerstatus und Fehlerindikation, wörtlich (`N`, `P`, `G`, `P (I)` …) |
-| `meldung` | Fehlertext aus dem Blatt `Fehlertexte` |
+| `code` | Fehlercode des Katalogs; ELDA meldet ihn ohne `F`, `F6201` mit dem Erklärungsjahr (`6201_2026`) |
+| `status`, `indikation` | Fehlerstatus und Fehlerindikation der angewendeten Zeile, wörtlich (`N`, `P`, `G`, `P(H)` …) |
+| `meldung` | Fehlertext der Zeile |
 
-Eine Legende zu Fehlerstatus und Fehlerindikation enthält der Katalog nicht;
-das DM-Org erklärt nur `G` (D.32: übernommen, aber „mit dem Fehlerstatus „G"
-gekennzeichnet"). Das Paket deutet die Buchstaben deshalb nicht.
+Den Fehlerstatus erklärt Stand 12/2026 im Blatt „Erläuterungen" (`L16_STATUS`):
+`P` Prüfhinweis, Übermittlung möglich; `N`, `T` und `S` sperren die
+Übermittlung. `G` und `I` erklärt der Katalog nicht, das DM-Org nur `G` (D.32:
+übernommen, aber „mit dem Fehlerstatus „G" gekennzeichnet"); die Fehlerindikation
+erklärt keines. Das Paket deutet diese Buchstaben nicht.
+
+**Katalogzeilen nachschlagen.** `l16Regel(code, { jahr, tag })` liefert die Zeile,
+die ELDA für Jahr und Prüftag angewendet hat, auch zum Rohcode der Mitteilung
+(`1706`, `6201_2026`); `l16Zeilen` liefert alle Zeilen je Element (`F6700` steht
+an `VABL` und an `V260`). `L16_PRUEFKATALOG` ordnet jedem Code seine Zeilen zu,
+seit 0.23.0 als Liste statt einer Zeile.
 
 **„Auf Monate aliquotiert".** Sieben Regeln (`F4802`, `F5205`, `F5402`,
 `F7402`, `F8202`, `F9121`, `F7006`) aliquotieren eine Grenze „entsprechend Feld
@@ -1700,25 +1733,29 @@ wenn dort etwas steht. `F3300` (Geburtsdatum des Partners) entfällt ohne
 Partnerangabe. `F3602` vergleicht den Korrekturindikator mit „K" (der Katalog
 schreibt „k"). Für `KA25` nennt das DM-Org kein Format; gemeldet wird nur, was
 weder als `TTMMJJJJ` noch als `JJJJMMTT` ein Datum ist. Die Spalte „Prfg. nur
-bei LZ-Art" führt bei `F0700` ein „-" — gelesen als „für jede Lohnzettelart".
+bei LZ-Art" führt bei `F0700` ein „-", Stand 12/2026 bei `F0700` und `F9020`
+keine Art – gelesen als „für jede Lohnzettelart".
 
 **Tag des Einlangens.** „Zukünftig" (`F0800` Übermittlungsdatum, `F9801`
 Sterbedatum) misst sich am Tag, an dem die Datei bei ELDA einlangt. Den kennt
 nur der Aufrufer: `pruefeLohnzettel(saetze, '28', { heute: new Date() })`.
-Ohne `heute` entfallen diese zwei Prüfungen. Regeln zum „laufenden Jahr"
-rechnen mit dem Übermittlungsdatum `DTUE`.
+Ohne `heute` entfallen diese zwei Prüfungen, und die Katalogzeilen wählt das
+Übermittlungsdatum `DTUE`. Regeln zum „laufenden Jahr" rechnen immer mit `DTUE`.
 
 **Offen** (`L16_OFFEN`) — Fragen an ELDA bzw. Fälle für den Kundentest:
 
 | Code | Frage |
 | ---- | ----- |
-| `F0200` | Die Bedingung verlangt `RADAUS` oder `OESTAT` in `CLADR`, die Feldtabelle E.14.1 lässt das Feld beim Senden leer. Setzt ELDA es vor der Prüfung selbst? |
-| `F4400` | Die Bedingung nennt Feld 40 und 42 (KZ 220 und die insgesamt einbehaltenen Beiträge), der Fehlertext „KZ 220 und KZ 225". Welche Felder gelten? |
-| `F6202` | Die Summe bei KZ 243 geht nur auf, wenn sie den Betrag für Entwicklungshelfer*innen (Feld 127) meint. Welches Feld wird verglichen? |
-| `F9573` | Bedingung „Jahr < 2024 oder > 2024", das Feld heißt aber „Mitarbeiterprämie … (2024) oder … Z 478 (ab 2025)", und `F9575` prüft Jahre nach 2024. Ist eine Mitarbeiterprämie ab 2025 zulässig? |
-| `F9160`, `KA10` | „internationales KFZ Kennzeichen" — gegen welches Verzeichnis wird geprüft? |
+| `F0200` | Die Bedingung verlangt `RADAUS` oder `OESTAT` in `CLADR`, die Feldtabelle E.14.1 lässt das Feld beim Senden leer. Setzt ELDA es vor der Prüfung selbst? Ab 01.01.2027 prüft ELDA die Zeile nicht mehr. |
+| `F9160` | „Länderkennung ausländische Arbeitsstätte (internationales KFZ Kennzeichen) > 12": Was heißt „größer 12" bei einem Kennzeichen? |
 
-Für Version 29 gibt es noch keinen Katalog — `pruefeLohnzettel` lehnt sie ab.
+Stand 12/2026 hat vier Fragen der Version 09 beantwortet: `F4400` (KZ 225
+belegt, KZ 220 leer), `F6202` (bei Entwicklungshelfer*innen KZ 243 gegen KZ 210
+abzüglich der Abzüge, Toleranz 0,30 €), `F9573` (bis 31.12.2026 nur Jahre vor
+2024, danach auch nach 2026) und `KA10` (seit 01.11.2022 nicht mehr geprüft).
+
+Version 28 und 29 prüft `pruefeLohnzettel` für Erklärungsjahre bis 2026
+gleich.
 
 **Auf der SIT-Plattform** (13.10.2026; anders als die ÖGK-Unterlage „LSWH-Test
 – Regelbetrieb", 10/2023, aufzählt, verarbeitet sie den Bestand `LF`):
@@ -1742,6 +1779,8 @@ Für Version 29 gibt es noch keinen Katalog — `pruefeLohnzettel` lehnt sie ab.
 - Zwei Lohnzettel unter einem Informationssatz → „LF 2/2", Codes je Zeile.
 - **Die Codes kommen ohne „F"**: `1706`, `9991`, `7003`. `l16Regel(code)` sucht
   die Katalogzeile auch zu diesem Rohcode (`l16Regel('1706')` = Zeile `F1706`).
+  `F6201` kam mit dem Erklärungsjahr als `6201_2026` (KW51); `l16Regel` nimmt das
+  Jahr daraus.
 
 ### Krankentransport-Abrechnung (DKT)
 
@@ -2089,10 +2128,13 @@ gedacht.
   „Zwischenstaatliche Anträge: Rasches Service via ELDA"; ÖGK-Präsentation zum
   6. ELDA-LSWH-Online-Event am 09.10.2025 (Seite 24: Erweiterung des LSWH-Tests
   um E1–E5).
-- Prüfkatalog L16 des Finanzministeriums, „für Lohnzettel mit Zeitraum ab
-  1.1.2026", Version 09 vom 17.02.2026 (elda.at, Downloads Dienstgeber), mit
-  den Blättern `FC 6201`, `FC 7002, 7003 für KJ 2026` und `Fehlertexte`;
-  zum Vergleich die Version 10 für Lohnzettel ab 1.1.2025.
+- Prüfkatalog L16 des Finanzministeriums, „L16 Prüfkatalog und Struktur",
+  Stand 12/2026, Version 004 vom 01.12.2026 (elda.at, Downloads Dienstgeber),
+  mit den Blättern `L16 Prüfkatalog`, `6201`, `7002u3 2026`, `7010` und
+  `Erläuterungen`; zum Vergleich Stand 11/2026 (Version 003 vom 05.11.2026,
+  dieselben Zeilen bis auf `F9410`, `F9411`, `KA62`) und die Version 09 vom
+  17.02.2026 („für Lohnzettel mit Zeitraum ab 1.1.2026"), aus der die Texte
+  von `F9080`, `F9110`, `F9213` und `F9802` stammen (Stand 12/2026: `#N/A`).
 - Prüfziffer der Versicherungsnummer: Anfragebeantwortung 4690/AB XXIII. GP
   des Bundesministers für Gesundheit, Familie und Jugend vom 01.09.2008
   (parlament.gv.at), mit der Stellungnahme des Hauptverbands der
@@ -2152,14 +2194,14 @@ wird nichts davon geraten:
 - **Lohnzettel Finanz:** nach DM-Org und Prüfkatalog gebaut und auf der
   SIT-Plattform gesendet (siehe „Lohnzettel Finanz (L16)"), in Produktion noch
   nie.
-  Offen: was gilt, wenn ein Lohnzettel 2026 nach dem 01.03.2027 berichtigt wird
-  (Version 29 dann zwingend, fachlich aber erst ab 2027 gültig — das Paket lässt
-  dafür Version 28 zu); ob ein eintägiger Lohnzahlungszeitraum zulässig ist (D.32
-  verlangt ein Ende „größer" als den Beginn, die Katalogzeile `F1603` ist
-  mehrdeutig); was das Feld `CLADR` tragen muss (E.14.1: keine Angabe, der
-  Katalog prüft `F0200` „ungleich RADAUS oder OESTAT"); die Bedeutung von
-  Fehlerstatus und Fehlerindikation; die übrigen Finanzsatzarten des Bestands
-  (`W1`, `A1`, `B1`) und ein Prüfkatalog für Version 29.
+  Offen: ob ELDA einen Lohnzettel 2026 in Version 29 annimmt (B.3 spricht
+  dafür, gesendet wurde er noch nie); ob ein eintägiger Lohnzahlungszeitraum
+  zulässig ist (D.32 verlangt ein Ende „größer" als den Beginn, Stand 12/2026
+  führt `F1603` nicht mehr); was das Feld `CLADR` tragen muss (E.14.1: keine
+  Angabe, der Katalog prüft bis 31.12.2026 `F0200` „ungleich RADAUS oder
+  OESTAT"); die Bedeutung der Fehlerstatus `G` und `I` und der
+  Fehlerindikation; die übrigen Finanzsatzarten des Bestands (`W1`, `A1`, `B1`)
+  und die Prüfung für Erklärungsjahre ab 2027.
 - **Familienhospiz und Schwerarbeit** sind gebaut, aber noch nie gesendet
   worden (SIT-Fälle S30–S33, S40–S43). Offen bis dahin:
   - Die Erstellvorschriften aus E.12.2 ohne eigene Katalogzeile (bei der

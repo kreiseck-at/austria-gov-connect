@@ -189,6 +189,7 @@ export {
   erstelleLohnzettelBestand,
   lohnzettelSaetze,
   VSTR_LOHNZETTEL,
+  NUR_AB_2027,
   type Lohnzettel,
   type LohnzettelArbeitgeber,
   type LohnzettelFelder,
@@ -220,7 +221,18 @@ export {
   type LohnzettelBefund,
   type LohnzettelPruefOptionen,
 } from './pruefung-e14';
-export { L16_PRUEFKATALOG, L16_PRUEFKATALOG_QUELLE, l16Regel, type L16Regel } from './pruefkatalog-l16';
+export {
+  L16_PRUEFKATALOG,
+  L16_PRUEFKATALOG_ZEILEN,
+  L16_PRUEFKATALOG_QUELLE,
+  L16_STATUS,
+  l16Regel,
+  l16Zeilen,
+  l16RegelGiltFuerJahr,
+  l16RegelGiltAmTag,
+  type L16Regel,
+  type L16Zeitpunkt,
+} from './pruefkatalog-l16';
 export { BEST_LOHNZETTEL_FINANZ } from './bestand';
 export {
   l16Geschlecht,

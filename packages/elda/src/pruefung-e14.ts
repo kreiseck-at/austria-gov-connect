@@ -1,21 +1,21 @@
 import { wanduhrzeit, ZEITZONE_STANDARD, type RohSatz } from './bestand';
 import { EldaError } from './errors';
 import { KINDERBLOECKE, kindfeld, VORZEICHEN_L1, type Lohnzettelversion } from './felder-e14';
-import { L16_PRUEFKATALOG, type L16Regel } from './pruefkatalog-l16';
+import { L16_PRUEFKATALOG, l16Regel, l16Zeilen, type L16Regel } from './pruefkatalog-l16';
 import { pruefeVorrat, type Feldklasse } from './zeichensatz';
 import { steuernummerPruefzifferGueltig, vsnrPruefzifferGueltig } from './pruefziffer';
 
 /**
  * Inhaltliche Prüfungen des Lohnzettels L16 nach dem Prüfkatalog des
- * Finanzministeriums (`pruefkatalog-l16.ts`, Version 09 vom 17.02.2026, „für
- * Lohnzettel mit Zeitraum ab 1.1.2026").
+ * Finanzministeriums (`pruefkatalog-l16.ts`, Stand 12/2026, Version 004 vom
+ * 01.12.2026).
  *
  * **Umfang.** Nachgerechnet wird jede Regel, deren Bedingung der Katalog
  * eindeutig formuliert oder die sich mit einer belegten Quelle eindeutig
  * machen lässt — Format-, Vorzeichen- und Wertebereichsregeln auf dem rohen
  * Satz, Summenregeln, Plausibilitätsgrenzen, Abhängigkeiten zwischen Feldern,
  * die Lohnzettelarten-Einschränkungen, die Prüfziffern und das Rechenblatt
- * `FC 7002, 7003 für KJ 2026`. {@link L16_GEPRUEFT} listet sie,
+ * `7002u3 2026`. {@link L16_GEPRUEFT} listet sie,
  * {@link L16_NICHT_GEPRUEFT} den Rest; warum jeder davon offen ist, steht bei
  * {@link L16_OFFEN}.
  *
@@ -27,8 +27,12 @@ import { steuernummerPruefzifferGueltig, vsnrPruefzifferGueltig } from './pruefz
  * Katalog — er ist die Prüfung, die ELDA anwendet.
  *
  * **Feldnummern.** Der Katalog zählt die Felder anders als das DM-Org (siehe
- * `pruefkatalog-l16.ts`). Zugeordnet ist über die Feldbezeichnung des
- * Katalogs; zwei Katalogfelder führt die Feldtabelle der Version 28 nur noch
+ * `pruefkatalog-l16.ts`), nennt aber je Zeile das Element mit dem Namen des
+ * DM-Org. Die Vorzeichen- und Wertregeln hängen an diesem Element: Steht ein
+ * Code an zwei Elementen (`F6700` an `VABL` und `V260`), gilt je Element die
+ * eigene Regel; passt das Element nicht, wird nichts nachgerechnet und der Code
+ * erscheint unter {@link L16_NICHT_GEPRUEFT}. Zwei Katalogfelder führt die
+ * Feldtabelle der Version 28 nur noch
  * als Reserve: das Sterbedatum (Katalog 98 = `RESE_99`, 8 Stellen numerisch)
  * und die Aushilfskräfte (Katalog 139/140 = `RESE_140`/`RESE_141`). Deren
  * Regeln greifen nur, wenn dort etwas steht.
@@ -64,15 +68,30 @@ import { steuernummerPruefzifferGueltig, vsnrPruefzifferGueltig } from './pruefz
  * mit dem Übermittlungsdatum DTUE des Lohnzettels — dem Tag, an dem die Datei
  * an ELDA geht.
  *
- * **Anwendbarkeit.** Jede Regel gilt nur für die Lohnzettelarten der Spalte
- * „Prfg. nur bei LZ-Art". Regeln mit `N` in der Spalte „Prfg. b.
- * Zeitraum-unterbrechg." entfallen, wenn ANME = `J`; ist die Zelle leer, gilt
- * die Regel immer. Bei unzulässiger Lohnzettelart meldet die Prüfung nur
- * `F1100` — welche Regeln dann anzuwenden wären, ist offen.
+ * **Anwendbarkeit.** Angewendet wird je Code die Zeile des Katalogs, deren
+ * Spanne „Von"/„Bis" das Erklärungsjahr (JALZ) enthält und deren Spanne
+ * „Aktiv"/„Inaktiv" den Prüftag. Prüftag ist der Tag aus
+ * {@link LohnzettelPruefOptionen.heute}, sonst das Übermittlungsdatum DTUE des
+ * Lohnzettels; ist auch das kein Datum, gilt je Element die zuletzt in Kraft
+ * gesetzte Zeile. Jede Zeile gilt nur für die Lohnzettelarten ihrer Spalte
+ * „Art". Zeilen mit `N` in der Spalte „Unterbrechung" entfallen, wenn ANME =
+ * `J`; ist die Zelle leer, gilt die Zeile immer. Bei unzulässiger
+ * Lohnzettelart meldet die Prüfung nur `F1100`; welche Regeln dann
+ * anzuwenden wären, ist offen.
  *
- * **Version.** Der Katalog gilt für Version 28 (Zeiträume ab 2026). Für
- * Version 29 (Zeiträume ab 2027) liegt noch kein Katalog vor; die Prüfung
- * verweigert sie, statt den falschen anzuwenden.
+ * **Fassungen einer Bedingung.** Ändert der Katalog für einen Code die
+ * Bedingung, steht die neue Zeile mit eigenem „Aktiv". Die Regel dazu hat den
+ * Schlüssel `Code@Aktiv` (`F5804@2027-01-01`); ohne eigene Regel gilt die des
+ * Codes. Beim Wechsel auf einen neuen Stand ist deshalb jede Zeile neu zu
+ * lesen, deren „Aktiv" nach dem bisherigen Stand liegt.
+ *
+ * **Version und Jahr.** Version 28 und 29 haben für Erklärungsjahre bis 2026
+ * dieselben Felder (die fünf neuen Felder der Version 29 bleiben dann leer,
+ * `lohnzettel.ts`), geprüft wird beide gleich. Erklärungsjahre ab 2027 rechnet
+ * das Paket noch nicht nach: Dort ändert der Katalog Bedingungen (`F6201` mit
+ * dem Aktivitätsfreibetrag, `KA62` mit 25 %, 75 % und variablem Familienbonus
+ * Plus), die keine Regel hier kennt; die Prüfung verweigert sie, statt die
+ * falschen anzuwenden.
  */
 
 /** Ein Befund mit dem Code, den ELDA dafür zurückmelden würde. */
@@ -380,8 +399,9 @@ const STORNO_BETRAEGE = [
 
 /**
  * Vorzeichenregeln des Katalogs: Code, Vorzeichenfeld und die zulässigen
- * Zeichen laut Spalte „Fehler wenn" („ungleich "+"" bzw. „ungleich "+" oder
- * "-""). Leer gilt immer als „+".
+ * Zeichen laut Bedingung („ungleich "+"" bzw. „ungleich "+" oder "-""). Leer
+ * gilt immer als „+". Steht ein Code an mehreren Elementen, trägt der
+ * Schlüssel das Element (`F6700/V260`); gemeldet wird der Code davor.
  */
 export const VORZEICHEN_KATALOG: Readonly<Record<string, readonly [string, readonly string[]]>> = {
   F3500: ['V210', ['+']],
@@ -400,7 +420,8 @@ export const VORZEICHEN_KATALOG: Readonly<Record<string, readonly [string, reado
   F6300: ['V245', ['+', '-']],
   F6500: ['VIEL', ['+', '-']],
   F6700: ['VABL', ['+', '-']],
-  F6900: ['V260', ['+', '-']],
+  // Stand 12/2026 führt das Vorzeichen zu KZ 260 unter `F6700` (Version 09: `F6900`).
+  'F6700/V260': ['V260', ['+', '-']],
   F7100: ['VSOB', ['+', '-']],
   F7300: ['VFB1', ['+', '-']],
   F7700: ['VFB2', ['+', '-']],
@@ -415,6 +436,8 @@ export const VORZEICHEN_KATALOG: Readonly<Record<string, readonly [string, reado
   F9110: ['VPEND', ['+', '-']],
   F9170: ['VWBKB', ['+', '-']],
   F9180: ['RESE_140', ['+', '-']],
+  // Vorzeichen zum Landarbeiterfreibetrag (KZ 240), im DM-Org ein Reservefeld.
+  F4900: ['RESE_51', ['+', '-']],
   F9220: ['VFABO', ['+', '-']],
   F9420: ['VHOPA', ['+', '-']],
   F9440: ['VKOUN', ['+', '-']],
@@ -473,6 +496,25 @@ export const NUMERISCH_KATALOG: Readonly<Record<string, string>> = {
   F9650: 'KAKL',
   F9670: 'ZUKB',
   F9700: 'AKZKB',
+  // Neue Felder ab 2026 („Unzulässiger Wert in …"), geprüft ab 01.01.2027.
+  N200: 'BSBKFZ',
+  N201: 'BSBWR',
+  N202: 'BSBSB',
+  N203: 'SB681',
+  N204: 'SB682',
+  N205: 'BZUKG',
+  N206: 'MAKBG',
+  N207: 'MABST',
+  N208: 'ZUCSG',
+  N209: 'GUTSC',
+  N210: 'MARAB',
+  N211: 'AKKFZ',
+  N212: 'KEAKFZ',
+  N213: 'AGLAG',
+  // Felder der Version 29, Erklärungsjahre ab 2027.
+  N214: 'AKFB',
+  N215: 'AKFH',
+  N216: 'AKFK',
 };
 
 /** Zulässige Werte der Art der Übermittlung (`F0700`). */
@@ -480,11 +522,12 @@ const ARTEN_DER_UEBERMITTLUNG = ['', 'A', 'B', 'C', 'D', 'H', 'O', 'R', 'F'];
 
 /**
  * `F1200` „ungültiger FC im LZ-Verfahren": Das Feld `FEHL` trägt „max. 5
- * Fehlermeldungen zu je 4 Stellen" (E.14). Der Katalog sagt zu `F6201`, „in der
- * Datenzeile würde ELDA … nur die 4-stelligen Codes liefern" — gelesen wird
- * deshalb: Jede belegte Vierergruppe ist die Ziffernfolge eines `F`-Codes des
- * Katalogs oder ein Kinder-Code (`K` + Block + zwei Ziffern). Beim Senden ist
- * das Feld ohnehin leer.
+ * Fehlermeldungen zu je 4 Stellen" (E.14). Gelesen wird: Jede belegte
+ * Vierergruppe ist die Ziffernfolge eines `F`-Codes des Katalogs oder ein
+ * Kinder-Code (`K` + Block + zwei Ziffern). In der Mitteilung liefert ELDA
+ * `F6201` dagegen mit dem Erklärungsjahr (`6201_2026`, SIT KW51), was in
+ * vier Stellen nicht passt; siehe `l16Regel`. Beim Senden ist das Feld
+ * ohnehin leer.
  */
 function fehlermeldungUngueltig(k: Kontext): boolean {
   const roh = (k.w.FEHL ?? '').padEnd(20, ' ');
@@ -529,15 +572,7 @@ const REGELN: Readonly<Record<string, (k: Kontext) => boolean>> = {
     const m = Number(s(k, 'ENLZ').slice(2, 4));
     return !(m >= 1 && m <= 12);
   },
-  // Kapitel D.32: „Das Ende des Lohnzahlungszeitraumes … muss größer als der Beginn … sein."
-  // Gemeldet wird nur ein Ende VOR dem Beginn; ob ein eintägiger Zeitraum zulässig ist, lässt
-  // die Katalogzeile („Feld 15< = Feld 16") offen.
-  F1603: (k) => {
-    const jahr = n(k, 'JALZ');
-    const von = datum(s(k, 'BELZ'), jahr);
-    const bis = datum(s(k, 'ENLZ'), jahr);
-    return von !== undefined && bis !== undefined && bis < von;
-  },
+  // `F1603` („Feld 15 <= Feld 16") führt Stand 12/2026 nicht mehr.
   F1700: (k) => n(k, 'JALZ') < 2002,
   F1702: (k) => {
     const dtue = datumJjjjmmtt(s(k, 'DTUE'));
@@ -617,6 +652,10 @@ const REGELN: Readonly<Record<string, (k: Kontext) => boolean>> = {
   F5801: (k) => belegt(k, 'BSTF'),
   F5804: (k) =>
     (belegt(k, 'BSTF') || belegt(k, 'MAGB')) && b(k, 'BSTF') + b(k, 'MAGB') + b(k, 'MAPR') < b(k, 'B226'),
+  // Ab 01.01.2027 löst auch die Mitarbeiterprämie allein die Prüfung aus.
+  'F5804@2027-01-01': (k) =>
+    (belegt(k, 'BSTF') || belegt(k, 'MAGB') || belegt(k, 'MAPR')) &&
+    b(k, 'BSTF') + b(k, 'MAGB') + b(k, 'MAPR') < b(k, 'B226'),
   F6002: (k) => b(k, 'BSSB') !== b(k, 'B210'),
   // Summenformel „2026" aus dem Blatt `FC 6201`, Toleranz ± 0,40 €.
   F6201: (k) =>
@@ -641,6 +680,21 @@ const REGELN: Readonly<Record<string, (k: Kontext) => boolean>> = {
         'MARAB',
       ].reduce((summe, f) => summe + b(k, f), 0) - b(k, 'B243'),
     ) > 40,
+  // Entwicklungshelfer*innen (Stand 12/2026): „#127 > 0 und #62 != (#36 - #38 - #40 - #48 - #54 -
+  // #56 - #58 - #60)", Toleranz ± 0,30 €.
+  F6202: (k) =>
+    b(k, 'ENTW') > 0 &&
+    Math.abs(
+      b(k, 'B243') -
+        (b(k, 'B210') -
+          b(k, 'B215') -
+          b(k, 'B220') -
+          b(k, 'B230') -
+          b(k, 'BPEN') -
+          b(k, 'BEFB') -
+          b(k, 'BSTF') -
+          b(k, 'BSSB')),
+    ) > 30,
   // „Feld 36 - Feld 38 - Feld 40 - Feld 48 - Feld 62 ungleich Wert Feld 64 +/- 1,00 Toleranz"
   F6401: (k) =>
     Math.abs(b(k, 'B210') - b(k, 'B215') - b(k, 'B220') - b(k, 'B230') - b(k, 'B243') - b(k, 'B245')) > 100,
@@ -735,6 +789,7 @@ const REGELN: Readonly<Record<string, (k: Kontext) => boolean>> = {
   F9431: (k) => b(k, 'HOPA') > 0 && n(k, 'HOTA') === 0,
   F9432: (k) => b(k, 'HOPA') > euro(300),
   F9433: (k) => n(k, 'HOTA') > 0 && b(k, 'HOPA') > n(k, 'HOTA') * euro(3),
+  F9434: (k) => belegt(k, 'HOPA') && (n(k, 'JALZ') < 2021 || n(k, 'JALZ') > 2026),
   F9480: (k) => b(k, 'MAGB') > euro(3000),
   F9490: (k) => belegt(k, 'MAGB'),
   F9500: (k) => belegt(k, 'MAGB') && n(k, 'JALZ') < 2022,
@@ -749,11 +804,14 @@ const REGELN: Readonly<Record<string, (k: Kontext) => boolean>> = {
   F9554: (k) => b(k, 'TEPR') > b(k, 'B210'),
   F9571: (k) => b(k, 'MAGB') + b(k, 'MAPR') > euro(3000) && b(k, 'MAGB') <= euro(3000),
   F9572: (k) => belegt(k, 'MAPR'),
-  // `F9573` fehlt bewusst: Der Katalog führt „Feld 17 < 2024 oder > 2024", der Fehlertext
-  // nennt die Mitarbeiterprämie 2024 und 2025, und `F9575` prüft ausdrücklich Jahre nach
-  // 2024. Wörtlich genommen schlüge die Regel 2026 bei jeder Mitarbeiterprämie an.
+  // Stand 12/2026 klärt die Jahre: bis 31.12.2026 „#17 < 2024", ab 01.01.2027 „< 2024 oder > 2026"
+  // (Version 09 führte „< 2024 oder > 2024").
+  F9573: (k) => belegt(k, 'MAPR') && n(k, 'JALZ') < 2024,
+  'F9573@2027-01-01': (k) => belegt(k, 'MAPR') && (n(k, 'JALZ') < 2024 || n(k, 'JALZ') > 2026),
   F9574: (k) => b(k, 'MAPR') > b(k, 'B210'),
+  // Nur noch für 2025 (Stand 12/2026); für 2026 gilt F9576 mit 500 €.
   F9575: (k) => b(k, 'MAPR') > euro(1000) && n(k, 'JALZ') > 2024,
+  F9576: (k) => b(k, 'MAPR') > euro(500) && n(k, 'JALZ') === 2026,
   F9581: (k) => n(k, 'STUM') !== 0,
   // Prozentfelder: „Erste zwei Stellen Vorkommastellen, letzte zwei Stellen sind Nachkommastellen"
   F9582: (k) => n(k, 'STUM') > 1000,
@@ -797,6 +855,7 @@ const REGELN: Readonly<Record<string, (k: Kontext) => boolean>> = {
   F9740: (k) => b(k, 'GUTSC') > euro(2928),
   F9743: (k) => b(k, 'MARAB') > euro(1000),
   F9745: (k) => !['', 'J', 'N'].includes(s(k, 'SBK00')),
+  F9746: (k) => !['', 'N'].includes(s(k, 'SBK00')) && n(k, 'JALZ') !== 2026,
   F9750: (k) => !['', 'J', 'N'].includes(s(k, 'SBK15')),
   F9755: (k) => !['', 'J', 'N'].includes(s(k, 'SBK20')),
   F9760: (k) => !['', 'J', 'N'].includes(s(k, 'SBKDW')),
@@ -809,6 +868,8 @@ const REGELN: Readonly<Record<string, (k: Kontext) => boolean>> = {
   F9775: (k) => belegt(k, 'AGLAG') && !ja(k, 'SBK00') && !ja(k, 'SBKDW'),
   F9780: (k) => b(k, 'AGLAG') > euro(2000),
   F9781: (k) => belegt(k, 'AGLAG') && n(k, 'JALZ') < 2026,
+  // Sachbezug Kfz 0,375 % gibt es nur in Version 29; in Version 28 ist das Feld nie belegt.
+  F9786: (k) => !['', 'N'].includes(s(k, 'SBK37')) && n(k, 'JALZ') !== 2027,
 
   // --- Kopf des Lohnzettels -------------------------------------------------
   // „ungleich 'L' und Infosatz Feld 10 gleich 'LZ'" — Feld 10 des Katalogs ist ARTD.
@@ -849,14 +910,18 @@ const REGELN: Readonly<Record<string, (k: Kontext) => boolean>> = {
   // Feld 103 des Katalogs ist KORR; das DM-Org schreibt den Wert groß („K").
   F3602: (k) =>
     !belegt(k, 'B210') && s(k, 'KORR').toUpperCase() === 'K' && STORNO_BETRAEGE.some((f) => !leer(s(k, f))),
+  // Vorzeichen- und Wertregeln hängen am Element der Katalogzeile (`Code/Element`).
   ...Object.fromEntries(
-    Object.entries(VORZEICHEN_KATALOG).map(([code, [feld, erlaubt]]) => [
-      code,
+    Object.entries(VORZEICHEN_KATALOG).map(([schluessel, [feld, erlaubt]]) => [
+      `${schluessel.split('/')[0]}/${feld}`,
       (k: Kontext) => vorzeichenFalsch(k, feld, erlaubt),
     ]),
   ),
   ...Object.fromEntries(
-    Object.entries(NUMERISCH_KATALOG).map(([code, feld]) => [code, (k: Kontext) => !numerisch(k, feld)]),
+    Object.entries(NUMERISCH_KATALOG).map(([code, feld]) => [
+      `${code}/${feld}`,
+      (k: Kontext) => !numerisch(k, feld),
+    ]),
   ),
 
   // --- Aliquotierte Grenzen (siehe Modulkopf) --------------------------------
@@ -947,6 +1012,11 @@ const REGELN: Readonly<Record<string, (k: Kontext) => boolean>> = {
 
   // --- Aushilfskräfte (Katalog 140 = RESE_141) --------------------------------
   F9184: (k) => n(k, 'JALZ') > 2019 && !leer(s(k, 'RESE_141')),
+
+  // --- Landarbeiterfreibetrag (Katalog 50 = RESE_52) --------------------------
+  F5004: (k) => n(k, 'RESE_52') !== 0 && n(k, 'JALZ') > 2015,
+  // KZ 225 ohne KZ 220 (Stand 12/2026: „#44 != (blank oder 0) und #40 = (blank oder 0)").
+  F4400: (k) => belegt(k, 'B225') && !belegt(k, 'B220'),
 };
 
 /** Nummern der Kinderblöcke, deren Familienname ausgefüllt ist (so zählt `F9213`). */
@@ -1024,18 +1094,69 @@ const KINDREGELN: Readonly<Record<string, (k: Kontext, f: (name: string) => stri
   },
 };
 
+/**
+ * Erklärungsjahre und Prüftage, für die das Paket den Katalog nachrechnet:
+ * Version 28 gilt fachlich ab 2024, Jahre ab 2027 verweigert die Prüfung
+ * (siehe Modulkopf), geprüft wird ab dem 01.01.2026.
+ */
+const NACHGERECHNET = { jahrVon: 2024, jahrBis: 2026, tagAb: '2026-01-01' } as const;
+
+/** Kann die Zeile für ein nachgerechnetes Jahr an einem Prüftag ab {@link NACHGERECHNET} gelten? */
+function erreichbar(regel: L16Regel): boolean {
+  return (
+    (regel.jahrVon === null || regel.jahrVon <= NACHGERECHNET.jahrBis) &&
+    (regel.jahrBis === null || regel.jahrBis >= NACHGERECHNET.jahrVon) &&
+    (regel.inaktivAb === null || regel.inaktivAb > NACHGERECHNET.tagAb) &&
+    (regel.aktivAb === null || regel.inaktivAb === null || regel.aktivAb < regel.inaktivAb)
+  );
+}
+
+type Bedingung = (k: Kontext) => boolean;
+type Kindbedingung = (k: Kontext, f: (name: string) => string) => boolean;
+
+/**
+ * Der Schlüssel der Regel für eine Katalogzeile: zuerst die Fassung
+ * (`Code@Aktiv`), dann das Element (`Code/Element`), dann der Code.
+ */
+function schluesselFuer(regel: L16Regel, regeln: Readonly<Record<string, unknown>>): string | undefined {
+  return [`${regel.code}@${regel.aktivAb ?? ''}`, `${regel.code}/${regel.element}`, regel.code].find(
+    (s) => s in regeln,
+  );
+}
+
+function codeAus(schluessel: string): string {
+  return schluessel.split(/[@/]/)[0]!;
+}
+
+/** Schlüssel aller Regeln (`Code`, `Code/Element`, `Code@Aktiv`); nur für Tests, nicht im Index. */
+export const L16_REGELSCHLUESSEL: readonly string[] = [...Object.keys(REGELN), ...Object.keys(KINDREGELN)];
+
 /** Codes des Katalogs, die `pruefeLohnzettel` nachrechnet. */
 export const L16_GEPRUEFT: readonly string[] = [
   // `F1100` hat keine Bedingungsfunktion: `pruefeLohnzettel` prüft die Lohnzettelart vorab.
   'F1100',
-  ...Object.keys(REGELN),
-  ...Object.keys(KINDREGELN),
+  ...new Set([...Object.keys(REGELN), ...Object.keys(KINDREGELN)].map(codeAus)),
 ];
 
-/** Codes des Katalogs, die `pruefeLohnzettel` nicht nachrechnet. */
-export const L16_NICHT_GEPRUEFT: readonly string[] = [...L16_PRUEFKATALOG.keys()].filter(
-  (code) => !L16_GEPRUEFT.includes(code),
-);
+/**
+ * Codes des Katalogs, die `pruefeLohnzettel` nicht nachrechnet: je Code mit
+ * einer Zeile, die für ein nachgerechnetes Jahr gelten kann, aber keine Regel
+ * hat. Codes, die nur für frühere Jahre oder nur an früheren Tagen galten,
+ * zählen nicht.
+ */
+export const L16_NICHT_GEPRUEFT: readonly string[] = [
+  ...new Set(
+    [...L16_PRUEFKATALOG.values()]
+      .flat()
+      .filter(
+        (r) =>
+          r.code !== 'F1100' &&
+          erreichbar(r) &&
+          schluesselFuer(r, r.code.startsWith('KA') ? KINDREGELN : REGELN) === undefined,
+      )
+      .map((r) => r.code),
+  ),
+];
 
 /**
  * Warum die übrigen Codes offen sind — je Code ein Satz. Jeder ist eine Frage
@@ -1044,28 +1165,14 @@ export const L16_NICHT_GEPRUEFT: readonly string[] = [...L16_PRUEFKATALOG.keys()
 export const L16_OFFEN: Readonly<Record<string, string>> = {
   F0200:
     'Bedingung „ungleich RADAUS oder ungleich OESTAT" — die Feldtabelle E.14.1 lässt CLADR beim Senden leer; ' +
-    'ob ELDA das Feld vor der Prüfung selbst setzt, ist offen.',
-  F4400:
-    'Bedingung nennt Feld 40 und 42 (KZ 220 und die insgesamt einbehaltenen Beiträge), der Fehlertext ' +
-    '„KZ 220 und KZ 225".',
-  F6202:
-    'Steht bei KZ 243, die Summe geht aber nur auf, wenn sie den Betrag für Entwicklungshelfer*innen ' +
-    '(Feld 127) meint; welches Feld verglichen wird, sagt die Zeile nicht.',
-  F9573:
-    'Bedingung „Feld 17 < 2024 oder > 2024", das Feld heißt aber „gemäß § 124b Z 447 (2024) oder gemäß ' +
-    '§ 124b Z 478 (ab 2025)", und F9575 prüft ausdrücklich Jahre nach 2024 — wörtlich genommen schlüge die ' +
-    'Regel bei jeder Mitarbeiterprämie ab 2025 an.',
+    'ob ELDA das Feld vor der Prüfung selbst setzt, ist offen. Ab 01.01.2027 prüft ELDA die Zeile nicht mehr.',
   F9160:
-    '„unzulässiger Wert" in der Länderkennung der ausländischen Arbeitsstätte (internationales ' +
-    'Kfz-Kennzeichen) — gegen welches Verzeichnis geprüft wird, nennt der Katalog nicht.',
-  KA10:
-    '„muss ein internationales KFZ Kennzeichen sein" — gegen welches Verzeichnis geprüft wird, nennt der ' +
-    'Katalog nicht.',
+    'Stand 12/2026: „#136 [Länderkennung ausländische Arbeitsstätte (internationales KFZ Kennzeichen)] > 12" ' +
+    '– was „größer 12" bei einem Kfz-Kennzeichen heißt, sagt der Katalog nicht.',
 };
 
 function anwendbar(regel: L16Regel, k: Kontext): boolean {
-  // „-" in der Spalte „Prfg. nur bei LZ-Art" (nur `F0700`, ein Feld des Satzkopfs):
-  // gelesen als „unabhängig von der Lohnzettelart".
+  // Eine leere Spalte „Art" (`F9020`): gelesen als „unabhängig von der Lohnzettelart".
   if (regel.lzArten.length > 0 && !regel.lzArten.includes(k.artl)) return false;
   if (regel.unterbrechung === 'N' && ja(k, 'ANME')) return false;
   return true;
@@ -1084,12 +1191,20 @@ function befund(regel: L16Regel, code: string, lohnzettel: number): LohnzettelBe
 /** Optionen der Prüfung. */
 export interface LohnzettelPruefOptionen {
   /**
-   * Tag, an dem die Datei bei ELDA einlangt. Nur damit lassen sich die Regeln
-   * prüfen, die ein Datum „in der Zukunft" ablehnen (`F0800` für das
+   * Tag, an dem die Datei bei ELDA einlangt. Er bestimmt, welche Zeilen des
+   * Katalogs gelten (Spalten „Aktiv"/„Inaktiv"); ohne ihn gilt das
+   * Übermittlungsdatum DTUE des Lohnzettels. Nur damit lassen sich außerdem die
+   * Regeln prüfen, die ein Datum „in der Zukunft" ablehnen (`F0800` für das
    * Übermittlungsdatum, `F9801` für das Sterbedatum); ohne diese Angabe
    * entfallen sie. Ausgewertet wird der Kalendertag in Wiener Ortszeit.
    */
   heute?: Date;
+}
+
+/** JJJJMMTT als `JJJJ-MM-TT`, wenn es ein Kalendertag ist. */
+function tagAus(jjjjmmtt: string | undefined): string | undefined {
+  if (jjjjmmtt === undefined || datumJjjjmmtt(jjjjmmtt) === undefined) return undefined;
+  return `${jjjjmmtt.slice(0, 4)}-${jjjjmmtt.slice(4, 6)}-${jjjjmmtt.slice(6, 8)}`;
 }
 
 /**
@@ -1099,17 +1214,15 @@ export interface LohnzettelPruefOptionen {
  * @param saetze die Satzfolge aus `lohnzettelSaetze` — ein `I1`, danach die `L1`.
  * @returns alle Befunde; ein leeres Array heißt: keine der nachgerechneten
  *   Regeln schlägt an. Das ist keine Zusage, dass ELDA den Lohnzettel annimmt.
+ * @throws EldaError bei einem Erklärungsjahr ab 2027 (siehe Modulkopf).
  */
 export function pruefeLohnzettel(
   saetze: readonly RohSatz[],
   version: Lohnzettelversion,
   optionen: LohnzettelPruefOptionen = {},
 ): LohnzettelBefund[] {
-  if (version !== '28') {
-    throw new EldaError(
-      `Für Lohnzettelversion ${version} liegt kein Prüfkatalog vor; der verwendete gilt für Zeiträume ab ` +
-        '2026 und damit für Version 28.',
-    );
+  if (version !== '28' && version !== '29') {
+    throw new EldaError(`Lohnzettelversion '${String(version)}' ist nicht belegt; bekannt sind 28 und 29.`);
   }
   let heute: string | undefined;
   if (optionen.heute !== undefined) {
@@ -1128,21 +1241,42 @@ export function pruefeLohnzettel(
     const nummer = i + 1;
     const artl = Number.parseInt((satz.werte.ARTL ?? '').trim(), 10);
     const k: Kontext = { w: satz.werte, info: info.werte, version, artl, heute };
+    const jalz = s(k, 'JALZ');
+    const jahr = /^\d{4}$/.test(jalz) ? Number(jalz) : Number.NaN;
+    if (jahr > NACHGERECHNET.jahrBis) {
+      throw new EldaError(
+        `Lohnzettel ${nummer}: Für das Erklärungsjahr ${jahr} rechnet das Paket den Prüfkatalog noch nicht ` +
+          `nach; geprüft werden Jahre bis ${NACHGERECHNET.jahrBis}.`,
+      );
+    }
+    const wann = { jahr, tag: tagAus(heute) ?? tagAus(s(k, 'DTUE')) };
     if (!LOHNZETTELARTEN.has(artl)) {
-      befunde.push(befund(L16_PRUEFKATALOG.get('F1100')!, 'F1100', nummer));
+      const regel = l16Regel('F1100', wann) ?? L16_PRUEFKATALOG.get('F1100')![0]!;
+      befunde.push(befund(regel, 'F1100', nummer));
       return;
     }
-    for (const [code, wenn] of Object.entries(REGELN)) {
-      const regel = L16_PRUEFKATALOG.get(code)!;
-      if (anwendbar(regel, k) && wenn(k)) befunde.push(befund(regel, code, nummer));
+    // In der Reihenfolge der Regeln, je Regel die Zeilen, die ihr zufallen.
+    const zeilen = new Map<string, L16Regel[]>();
+    for (const code of L16_PRUEFKATALOG.keys()) {
+      const kind = code.startsWith('KA');
+      for (const r of l16Zeilen(code, wann)) {
+        const schluessel = schluesselFuer(r, kind ? KINDREGELN : REGELN);
+        if (schluessel !== undefined) zeilen.set(schluessel, [...(zeilen.get(schluessel) ?? []), r]);
+      }
+    }
+    for (const [schluessel, wenn] of Object.entries(REGELN) as [string, Bedingung][]) {
+      for (const regel of zeilen.get(schluessel) ?? []) {
+        if (anwendbar(regel, k) && wenn(k)) befunde.push(befund(regel, regel.code, nummer));
+      }
     }
     for (const kind of range(KINDERBLOECKE)) {
       const buchstabe = String.fromCharCode(64 + kind);
       const f = (name: string): string => kindfeld(name, kind);
-      for (const [code, wenn] of Object.entries(KINDREGELN)) {
-        const regel = L16_PRUEFKATALOG.get(code)!;
-        if (anwendbar(regel, k) && wenn(k, f))
-          befunde.push(befund(regel, `K${buchstabe}${code.slice(2)}`, nummer));
+      for (const [schluessel, wenn] of Object.entries(KINDREGELN) as [string, Kindbedingung][]) {
+        for (const regel of zeilen.get(schluessel) ?? []) {
+          if (anwendbar(regel, k) && wenn(k, f))
+            befunde.push(befund(regel, `K${buchstabe}${regel.code.slice(2)}`, nummer));
+        }
       }
     }
   });
