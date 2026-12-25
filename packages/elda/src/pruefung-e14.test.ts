@@ -233,7 +233,12 @@ test('Kopf: Satzart, Art der Übermittlung, Datum, Uhrzeit, Fehlermeldung, TTMM'
   assert.ok(roh({ FEHL: '9999' }).includes('F1200'));
   assert.ok(roh({ FEHL: 'F110' }).includes('F1200'));
   assert.ok(roh({ BELZ: '1.01' }).includes('F1502'));
-  assert.ok(roh({ ENLZ: '31 2' }).includes('F1602'));
+  assert.ok(roh({ ENLZ: '31.2' }).includes('F1602'));
+  // „bei einstellig übermittelten Tages-, Monatsangaben wird blank durch "0" ersetzt"
+  assert.deepEqual(roh({ BELZ: ' 101' }), []);
+  assert.deepEqual(roh({ ENLZ: '3112', BELZ: '01 1' }), []);
+  const februar = roh({ ENLZ: '31 2' });
+  assert.ok(februar.includes('F1600') && !februar.includes('F1602'), februar.join());
 });
 
 test('Übermittlungsdatum in der Zukunft: nur mit dem Tag des Einlangens', () => {
@@ -271,6 +276,9 @@ test('Prüfziffer der Steuernummer nach STUZZA „Finanzamtszahlung in MBS"', ()
   assert.ok(!roh({ STNRA: '91234567' }).includes('F9991'));
   assert.ok(!roh({ STNRA: '91234567' }).includes('F9992'));
   assert.ok(roh({ STNRA: '1234567' }).includes('F9992'));
+  // Neun Zeichen, aber keine Ziffern: keine zu kurze, sondern eine ungültige Steuernummer.
+  const zeichen = roh({ STNRA: '91123456A' });
+  assert.ok(zeichen.includes('F9991') && !zeichen.includes('F9992'), zeichen.join());
 });
 
 test('Namen und Anschrift gegen den Zeichenvorrat des Zeichensatz-Dokuments', () => {
@@ -303,8 +311,10 @@ test('Storno durch Nullen (KORR K, KZ 210 leer): weitere Beträge sind F3602', (
 test('Aushilfskräfte und Sterbedatum (Reservefelder der Version 28)', () => {
   assert.ok(roh({ RESE_141: '1' }).includes('F9184'));
   assert.ok(!roh({ RESE_141: '' }).includes('F9184'));
-  assert.ok(roh({ RESE_99: '2026' }).includes('F9802'));
-  assert.ok(roh({ RESE_99: '20260230' }).includes('F9800'));
+  // „gültige Zeichen" → F9800 (Status P), „Prüfung auf Datum" → F9802 (Status N).
+  assert.deepEqual(roh({ RESE_99: '2026AB01' }), ['F9800', 'F9802']);
+  assert.deepEqual(roh({ RESE_99: '20260230' }), ['F9802']);
+  assert.deepEqual(roh({ RESE_99: '2026' }), ['F9802']);
   assert.ok(!roh({ RESE_99: '00000000' }).some((c) => c.startsWith('F98')));
   const nachher = { heute: new Date('2027-01-15T10:00:00+01:00') };
   assert.ok(roh({ RESE_99: '20270120' }, LOHNZETTEL_2026, nachher).includes('F9801'));
@@ -655,6 +665,8 @@ const c = (aenderung: Record<string, string>, optionen: LohnzettelPruefOptionen 
 
 test('F3101: Alleinverdiener „N" mit Partnerdaten (seit Stand 12/2026)', () => {
   assert.ok(c({ AVAB: 'N', PVLN: '1237', PGBD: '010180' }).includes('F3101'));
+  // #33 ist das Geburtsdatum; die Laufnummer allein meldet F3300, nicht F3101.
+  assert.ok(!c({ AVAB: 'N', PVLN: '1237', PGBD: '' }).includes('F3101'));
   assert.ok(!c({ AVAB: 'N', PVLN: '', PGBD: '' }).includes('F3101'));
   assert.ok(c({ AVAB: 'J', PVLN: '', PGBD: '' }).includes('F3101'));
   assert.ok(!c({ AVAB: 'J', PVLN: '1237', PGBD: '010180' }).includes('F3101'));
@@ -702,6 +714,11 @@ test('F9072 bei jedem Betrag außer 0, F9161 auch bei „0"', () => {
   assert.ok(!c({ ARTL: '02', SOZS: '6' }).includes('F9072'));
   assert.ok(c({ ARTL: '24', LDKZA: '0' }).includes('F9161'));
   assert.ok(!c({ ARTL: '24', LDKZA: 'D' }).includes('F9161'));
+});
+
+test('Vorzeichen zu KZ 230: der Katalog lässt „-" zu (F4700)', () => {
+  assert.ok(!c({ V230: '-' }).includes('F4700'));
+  assert.ok(c({ V230: '*' }).includes('F4700'));
 });
 
 test('F7011/F7012 nur, wo F7002/F7003 gelten (Lohnzettelarten 1, 18, 24)', () => {

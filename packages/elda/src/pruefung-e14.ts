@@ -132,8 +132,13 @@ function jeJahr<T>(k: Kontext, werte: Readonly<{ 2024: T; 2025: T; 2026: T }>): 
   return k.jahr === 2024 ? werte[2024] : k.jahr === 2025 ? werte[2025] : werte[2026];
 }
 
+/** Datumsfelder TTMM: „bei einstellig übermittelten Tages-, Monatsangaben wird blank durch "0" ersetzt". */
+const TTMM_FELDER = new Set(['BELZ', 'ENLZ']);
+
 function s(k: Kontext, name: string): string {
-  return (k.w[name] ?? '').trim();
+  const roh = k.w[name] ?? '';
+  if (TTMM_FELDER.has(name) && /^[\d ]{4}$/.test(roh) && roh.trim() !== '') return roh.replace(/ /g, '0');
+  return roh.trim();
 }
 
 /** Ganzzahl eines numerischen Feldes; leer = 0. */
@@ -548,7 +553,8 @@ export const VORZEICHEN_KATALOG: Readonly<Record<string, readonly [string, reado
   F4100: ['VIEB', ['+']],
   F4300: ['V225', ['+']],
   F4500: ['V226', ['+', '-']],
-  F4700: ['V230', ['+']],
+  // Der Katalog lässt „-" zu, die Feldtabelle der Version 28 nur „+"; es gilt der Katalog.
+  F4700: ['V230', ['+', '-']],
   F5100: ['VAUS', ['+', '-']],
   F5300: ['VPEN', ['+', '-']],
   F5500: ['VEFB', ['+', '-']],
@@ -747,10 +753,8 @@ const REGELN: Readonly<Record<string, (k: Kontext) => boolean>> = {
   F3100: (k) => !['', 'J', 'N'].includes(s(k, 'AVAB')),
   // „‘J’ und Feld 33 gleich ‘blank’" — Feld 33 ist PGBD
   // „(#31 = "J" und #33 = blank) oder (#31 = "N" und #33 != blank)" – den zweiten Teil gibt es
-  // seit Stand 12/2026. #33 sind Laufnummer (PVLN) und Geburtsdatum (PGBD) des Partners.
-  F3101: (k) =>
-    (ja(k, 'AVAB') && n(k, 'PGBD') === 0) ||
-    (s(k, 'AVAB') === 'N' && (n(k, 'PVLN') !== 0 || n(k, 'PGBD') !== 0)),
+  // seit Stand 12/2026. #33 ist das Geburtsdatum des Partners (PGBD), #32 die Laufnummer.
+  F3101: (k) => (ja(k, 'AVAB') && n(k, 'PGBD') === 0) || (s(k, 'AVAB') === 'N' && n(k, 'PGBD') !== 0),
   F3102: (k) => ja(k, 'AVAB') && n(k, 'ANZK') < 1,
   F3400: (k) => !['', 'J', 'N'].includes(s(k, 'AEAB')),
   F3401: (k) => ja(k, 'AEAB') && n(k, 'ANZK') < 1,
@@ -1140,11 +1144,11 @@ const REGELN: Readonly<Record<string, (k: Kontext) => boolean>> = {
   F7012: (k) => ja(k, 'FLABZ') && giltFuer('F7003', k) && rechenblatt(k)?.f7003 === true,
 
   // --- Sterbedatum (Katalog 98 = RESE_99) ------------------------------------
-  // Leer oder nur Nullen: nichts gemeldet. Gelesen wird: falsches Format → F9802,
-  // kein Kalendertag → F9800, nach dem Tag des Einlangens → F9801.
-  F9802: (k) => !leer(s(k, 'RESE_99')) && !/^\d{8}$/.test(s(k, 'RESE_99')),
-  F9800: (k) =>
-    !leer(s(k, 'RESE_99')) && /^\d{8}$/.test(s(k, 'RESE_99')) && datumJjjjmmtt(s(k, 'RESE_99')) === undefined,
+  // Leer oder nur Nullen: nichts gemeldet. „Prüfung gültige Zeichen laut DM-ORG" = false → F9800
+  // (Ziffern), „Prüfung auf Datum" = false → F9802 (JJJJMMTT, ein Kalendertag), nach dem Tag des
+  // Einlangens → F9801.
+  F9800: (k) => !leer(s(k, 'RESE_99')) && !/^\d+$/.test(s(k, 'RESE_99')),
+  F9802: (k) => !leer(s(k, 'RESE_99')) && datumJjjjmmtt(s(k, 'RESE_99')) === undefined,
   F9801: (k) =>
     !leer(s(k, 'RESE_99')) &&
     datumJjjjmmtt(s(k, 'RESE_99')) !== undefined &&
@@ -1153,10 +1157,13 @@ const REGELN: Readonly<Record<string, (k: Kontext) => boolean>> = {
 
   // --- Arbeitgeber ------------------------------------------------------------
   // „weniger als 9 Zeichen; bei 8 stelliger Steuernummer muss … die führende 0 … vorangestellt werden"
-  F9992: (k) => s(k, 'STNRA').length < 8 || !/^\d+$/.test(s(k, 'STNRA')),
+  // Eine achtstellige bekommt die führende 0, gemeldet wird also, was kürzer ist.
+  F9992: (k) => s(k, 'STNRA').length < 8,
+  // „Prüfung valide STNR" = false: neun Ziffern (nach der führenden 0) mit gültiger Prüfziffer.
   F9991: (k) => {
     const stnr = s(k, 'STNRA');
-    return /^\d{8,9}$/.test(stnr) && !steuernummerPruefzifferGueltig(stnr.padStart(9, '0'));
+    if (stnr.length < 8) return false;
+    return !/^\d{8,9}$/.test(stnr) || !steuernummerPruefzifferGueltig(stnr.padStart(9, '0'));
   },
 
   // --- Aushilfskräfte (Katalog 140 = RESE_141) --------------------------------

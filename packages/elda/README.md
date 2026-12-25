@@ -1778,7 +1778,12 @@ nur Tage über 31); `F1700`, `F8500`, `F8600` und `F9410` melden auch Werte,
 die keine Zahl sind (bisher las `parseInt` aus „2O26" eine 2 und aus „AB"
 nichts); `F7011`/`F7012` kommen nur bei Lohnzettelarten, für die
 `F7002`/`F7003` gelten (1, 18, 24); `F1703` rechnet „+ 2 Monate" vom 31.12.
-bis zum 28.02. (bisher 03.03.).
+bis zum 28.02. (bisher 03.03.). `F1502`/`F1602` lesen ein Leerzeichen in Tag
+oder Monat als 0, wie ELDA („ 101" ist der 01.01.). Beim Sterbedatum meldet
+`F9800` (Hinweis) falsche Zeichen und `F9802` (sperrt) ein Datum, das keines
+ist; bisher umgekehrt. `F9992` meldet nur eine zu kurze Steuernummer, eine
+mit Buchstaben ist `F9991`. Das Vorzeichen zu KZ 230 darf „-" sein (`F4700`;
+die Feldtabelle der Version 28 lässt beim Bauen weiter nur „+" zu).
 
 **Wörtlich anders gemeint.** Bei `F1101`, `F8602`, `F9122`, `F9410` und im
 Blatt `7010` („Ab 2022") steht im Katalog eine Bedingung, die dem Fehlertext,
@@ -1790,7 +1795,10 @@ und die Aushilfskräfte (Feld 139/140) führt die Feldtabelle der Version 28 nur
 noch als Reserve (`RESE_99`, `RESE_140`/`RESE_141`); deren Regeln greifen nur,
 wenn dort etwas steht. `F3300` (Geburtsdatum des Partners) entfällt ohne
 Partnerangabe. `F3602` vergleicht den Korrekturindikator mit „K" (der Katalog
-schreibt „k"). Für `KA25` nennt das DM-Org kein Format; gemeldet wird nur, was
+schreibt „k"). `F9230` zählt einen Zeitraum des Familienbonus Plus nur, wenn
+sein Beginn belegt ist: Wörtlich ergäbe ein leerer Zeitraum „00 bis 00" einen
+Monat (83,34 € mehr beim halben Betrag), `KA62` im selben Katalog rechnet aber
+„WENN #1509 > 0"; ob ELDA so zählt, ist ein Fall für den Kundentest. Für `KA25` nennt das DM-Org kein Format; gemeldet wird nur, was
 weder als `TTMMJJJJ` noch als `JJJJMMTT` ein Datum ist. Die Spalte „Prfg. nur
 bei LZ-Art" führt bei `F0700` ein „-", Stand 12/2026 bei `F0700` und `F9020`
 keine Art – gelesen als „für jede Lohnzettelart".
